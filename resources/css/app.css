@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@import "./globals.css";
+@import "./styleguide.css";
+@import "./style.css";
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source "../**/*.blade.php";
+@source "../**/*.js";
+@source "../**/*.vue";
+
+@theme {
+    --font-sans: "Poppins", sans-serif;
+}

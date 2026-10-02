@@ -1,0 +1,1336 @@
+/* Login form input */
+.LOGIN .email .login-input,
+.LOGIN .password-input .login-input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding: 0 4px;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #262626;
+    font-family: "Poppins", sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0;
+    box-sizing: border-box;
+}
+
+/* Password visibility button */
+.LOGIN .password-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+.LOGIN .password-toggle img {
+    width: 24px;
+    height: 24px;
+}
+
+.LOGIN .frame-3 {
+    justify-content: space-between;
+    gap: 12px;
+}
+
+/* Responsive login page */
+
+.LOGIN {
+  display: flex;
+  flex-direction: column;
+  height: 1290px;
+  align-items: flex-start;
+  position: relative;
+  background-color: var(--variable-collection-white);
+  overflow-x: hidden;
+}
+
+.LOGIN .container {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 789.33px;
+    align-items: flex-start;
+    position: relative;
+    flex: 1 0 auto;
+    background: linear-gradient(
+        180deg,
+        rgba(250, 250, 250, 1) 0%,
+        rgba(255, 255, 255, 1) 100%
+    );
+}
+
+.LOGIN .header {
+  display: flex;
+  height: 76px;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+  background-color: var(--variable-collection-white);
+  border-top-style: none;
+  border-right-style: none;
+  border-bottom-width: 0.89px;
+  border-bottom-style: solid;
+  border-left-style: none;
+  border-color: #eaecf0;
+}
+
+.LOGIN .NAVBAR {
+  display: flex;
+  width: 720px;
+  align-items: flex-start;
+  justify-content: center;
+  position: relative;
+  background-color: #ffffff;
+}
+
+.LOGIN .div {
+  display: flex;
+  max-width: 1280px;
+  width: 1180px;
+  align-items: center;
+  gap: 310px;
+  position: relative;
+  margin-left: -230px;
+  margin-right: -230px;
+  background-color: #ffffff;
+}
+
+.LOGIN .div-2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.LOGIN .frame {
+  display: flex;
+  flex-direction: column;
+  width: 133.44px;
+  align-items: flex-start;
+  gap: 10px;
+  position: relative;
+}
+
+.LOGIN .group {
+  position: relative;
+  width: 135.44px;
+  height: 70.95px;
+  margin-right: -2px;
+}
+
+.LOGIN .GRIYA-KINASIH {
+  position: absolute;
+  top: 10px;
+  left: 65px;
+  width: 68px;
+  font-family: "Poppins-Bold", Helvetica;
+  font-weight: 700;
+  color: #074337;
+  font-size: 16px;
+  letter-spacing: 0;
+  line-height: 24px;
+}
+
+.LOGIN .LOGO-GRIYA-KINASIH {
+  top: 0;
+  left: 0;
+  width: 63px;
+  height: 63px;
+  position: absolute;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.LOGIN .navigation {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.LOGIN .link {
+  display: inline-flex;
+  flex-direction: column;
+  height: 70px;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex: 0 0 auto;
+  background-color: #ffffff;
+}
+
+.LOGIN .text-wrapper {
+  position: relative;
+  width: fit-content;
+  font-family: "Poppins-Regular", Helvetica;
+  font-weight: 400;
+  color: #475467;
+  font-size: 13px;
+  letter-spacing: 0;
+  line-height: 20.1px;
+  white-space: nowrap;
+}
+
+.LOGIN .login {
+  width: 79px;
+  height: 44px;
+  gap: 10px;
+  padding: 10px;
+  background-color: var(--variable-collection-white);
+  border-radius: 9px;
+  border: 1px solid;
+  border-color: var(--variable-collection-BIJO-600);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.LOGIN .text-wrapper-2 {
+  width: fit-content;
+  font-family: "Poppins-SemiBold", Helvetica;
+  font-weight: 600;
+  color: var(--variable-collection-BIJO-800);
+  font-size: 14px;
+  text-align: center;
+  letter-spacing: 0;
+  line-height: normal;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.LOGIN .div-wrapper {
+  width: 79px;
+  height: 44px;
+  gap: 10px;
+  padding: 10px;
+  background-color: var(--variable-collection-BIJO-800);
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.LOGIN .text-wrapper-3 {
+  color: var(--variable-collection-white);
+  font-size: 14px;
+  line-height: normal;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  font-family: "Poppins-SemiBold", Helvetica;
+  font-weight: 600;
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.LOGIN .main-content {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  grid-template-rows: repeat(1, minmax(0, 1fr));
+  height: 713.33px;
+  padding: 40px 20px;
+}
+
+.LOGIN .container-wrapper {
+  position: relative;
+  grid-row: 1 / 2;
+  grid-column: 1 / 2;
+  justify-self: center;
+  align-self: center;
+  width: 470px;
+  height: 450px;
+}
+
+.LOGIN .container-2 {
+  display: flex;
+  flex-direction: column;
+  width: 470px;
+  height: 450px;
+  align-items: flex-start;
+  padding: 30px;
+  position: relative;
+  background-color: var(--variable-collection-white);
+  border-radius: 18px;
+  border: 0.89px solid;
+  border-color: #eaecf0;
+  box-shadow: 0px 12px 28px #1018281f;
+}
+
+.LOGIN .div-wrapper-2 {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+  flex: 0 0 auto;
+}
+
+.LOGIN .text-wrapper-4 {
+  position: relative;
+  width: fit-content;
+  margin-top: -1px;
+  font-family: "Poppins-Regular", Helvetica;
+  font-weight: 400;
+  color: #101828;
+  font-size: 28px;
+  letter-spacing: 0;
+  line-height: 43.4px;
+  white-space: nowrap;
+}
+
+.LOGIN .paragraph {
+  height: 29px;
+  align-items: flex-start;
+  padding: 7px 0px 0px;
+  display: flex;
+  flex-direction: column;
+  width: 408.22px;
+  position: relative;
+}
+
+.LOGIN .p {
+  position: relative;
+  width: fit-content;
+  margin-top: -1px;
+  font-family: "Poppins-Regular", Helvetica;
+  font-weight: 400;
+  color: #667085;
+  font-size: 14px;
+  letter-spacing: 0;
+  line-height: 21.7px;
+  white-space: nowrap;
+}
+
+.LOGIN .container-3 {
+  display: flex;
+  flex-direction: column;
+  width: 408.22px;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 0px 0px;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.LOGIN .text-wrapper-5 {
+  position: relative;
+  width: fit-content;
+  margin-top: -1px;
+  font-family: "Poppins-SemiBold", Helvetica;
+  font-weight: 600;
+  color: #262626;
+  font-size: 12px;
+  letter-spacing: 0;
+  line-height: 18.6px;
+  white-space: nowrap;
+}
+
+.LOGIN .email {
+  display: flex;
+  width: 408.22px;
+  height: 45.47px;
+  align-items: center;
+  gap: 10px;
+  padding: 0px 6px;
+  position: relative;
+  background-color: #ffffff;
+  border-radius: 8px;
+  border: 1px solid;
+  border-color: #d4d4d4;
+}
+
+.LOGIN .frame-2 {
+  display: flex;
+  flex-direction: column;
+  width: 387px;
+  height: 33px;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 0px 4px;
+  position: relative;
+  background-color: #ffffff;
+}
+
+.LOGIN .text-wrapper-6 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  font-family: "Poppins-Regular", Helvetica;
+  font-weight: 400;
+  color: #18223080;
+  font-size: 14px;
+  text-align: center;
+  letter-spacing: 0;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.LOGIN .password-input {
+  display: flex;
+  flex-direction: column;
+  width: 408.22px;
+  height: 45.47px;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 11px 12px;
+  position: relative;
+  background-color: var(--variable-collection-white);
+  border-radius: 8px;
+  overflow: hidden;
+  border: 0.89px solid;
+  border-color: #d4d4d4;
+}
+
+.LOGIN .frame-3 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 291px;
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+  flex: 0 0 auto;
+  margin-top: -0.26px;
+  margin-bottom: -0.26px;
+}
+
+.LOGIN .text-wrapper-7 {
+  position: relative;
+  width: fit-content;
+  font-family: "Poppins-Regular", Helvetica;
+  font-weight: 400;
+  color: #18223080;
+  font-size: 14px;
+  letter-spacing: 0;
+  line-height: normal;
+}
+
+.LOGIN .img {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.LOGIN .login-wrapper {
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+  height: 49.69px;
+}
+
+.LOGIN .login-2 {
+  width: 408px;
+  height: 44px;
+  gap: 10px;
+  padding: 10px;
+  top: 10px;
+  left: 1px;
+  background-color: var(--variable-collection-BIJO-800);
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.LOGIN .paragraph-2 {
+  height: 37px;
+  align-items: center;
+  padding: 9px 0px 0px;
+  display: flex;
+  flex-direction: column;
+  width: 408.22px;
+  position: relative;
+}
+
+.LOGIN .text-wrapper-8 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  margin-top: -1px;
+  font-family: "Poppins-Regular", Helvetica;
+  font-weight: 400;
+  color: #667085;
+  font-size: 12px;
+  text-align: center;
+  letter-spacing: 0;
+  line-height: 18.6px;
+  white-space: nowrap;
+}
+
+.LOGIN .frame-4 {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 0px 91.1px;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.LOGIN .social-icon-wrapper {
+  display: flex;
+  width: 105px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px;
+  position: relative;
+  background-color: var(--basewhite);
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid;
+  border-color: var(--neutral-300);
+  box-shadow: var(--shadow-xs);
+}
+
+.LOGIN .social-icon {
+  position: relative;
+  width: 20px;
+  height: 20px;
+}
+
+.LOGIN .frame-wrapper {
+  height: 37px;
+  align-items: center;
+  padding: 9px 0px 0px;
+  margin-bottom: -16.53px;
+  display: flex;
+  flex-direction: column;
+  width: 408.22px;
+  position: relative;
+}
+
+.LOGIN .frame-5 {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.LOGIN .text-wrapper-9 {
+  margin-top: -1px;
+  color: var(--variable-collection-800);
+  font-size: 12px;
+  line-height: 18.6px;
+  white-space: nowrap;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  font-family: "Poppins-SemiBold", Helvetica;
+  font-weight: 600;
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.LOGIN .group-2 {
+  position: relative;
+  width: 1450px;
+  height: 479px;
+  margin-right: -10px;
+}
+
+.LOGIN .rectangle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1440px;
+  height: 432px;
+  background-color: #ffffff;
+  border: 1px solid;
+  border-color: #1f653e;
+}
+
+.LOGIN .GRIYA-KINASIH-2 {
+  top: 55px;
+  left: 105px;
+  font-family: "Poppins-Bold", Helvetica;
+  font-weight: 700;
+  color: #074337;
+  position: absolute;
+  font-size: 16px;
+  letter-spacing: 0;
+  line-height: 24px;
+}
+
+.LOGIN .LOGO-GRIYA-KINASIH-2 {
+  top: 52px;
+  left: 50px;
+  width: 55px;
+  height: 55px;
+  position: absolute;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.LOGIN .text-wrapper-10 {
+  top: 107px;
+  left: 50px;
+  width: 699px;
+  font-family: "Poppins-Regular", Helvetica;
+  font-weight: 400;
+  color: #8a8a8a;
+  position: absolute;
+  font-size: 16px;
+  letter-spacing: 0;
+  line-height: 24px;
+}
+
+.LOGIN .text-wrapper-11 {
+  position: absolute;
+  top: 455px;
+  left: 502px;
+  width: 435px;
+  font-family: "Poppins-Regular", Helvetica;
+  font-weight: 400;
+  color: #8a8a8a;
+  font-size: 16px;
+  text-align: center;
+  letter-spacing: 0;
+  line-height: 24px;
+}
+
+.LOGIN .text-wrapper-12 {
+  position: absolute;
+  top: 230px;
+  left: 50px;
+  font-family: "Poppins-Bold", Helvetica;
+  font-weight: 700;
+  color: #222222;
+  font-size: 26px;
+  letter-spacing: 0;
+  line-height: 39px;
+  white-space: nowrap;
+}
+
+.LOGIN .text-wrapper-13 {
+  position: absolute;
+  top: 56px;
+  left: 1029px;
+  font-family: "Poppins-Bold", Helvetica;
+  font-weight: 700;
+  color: #222222;
+  font-size: 22px;
+  letter-spacing: 0;
+  line-height: 33px;
+  white-space: nowrap;
+}
+
+.LOGIN .map-pin {
+  position: absolute;
+  top: 107px;
+  left: 1005px;
+  width: 24px;
+  height: 24px;
+}
+
+.LOGIN .phone {
+  position: absolute;
+  top: 207px;
+  left: 1005px;
+  width: 24px;
+  height: 24px;
+}
+
+.LOGIN .email-2 {
+  position: absolute;
+  top: 256px;
+  left: 1005px;
+  width: 24px;
+  height: 24px;
+}
+
+.LOGIN .panah {
+  position: absolute;
+  top: 238px;
+  left: 218px;
+  width: 24px;
+  height: 24px;
+}
+
+
+@media (max-width: 768px) {
+    .LOGIN {
+        height: auto;
+        min-height: 100vh;
+    }
+
+    .LOGIN .container {
+        width: 100%;
+        min-height: auto;
+    }
+
+    .LOGIN .NAVBAR {
+        width: 100%;
+    }
+
+    .LOGIN .div {
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        padding: 0 16px;
+        gap: 12px;
+        justify-content: space-between;
+    }
+
+    .LOGIN .navigation {
+        display: none;
+    }
+
+    .LOGIN .main-content {
+        height: auto;
+        min-height: 600px;
+        padding: 32px 16px;
+    }
+
+    .LOGIN .container-wrapper,
+    .LOGIN .container-2 {
+        width: 100%;
+        max-width: 470px;
+    }
+
+    .LOGIN .container-wrapper {
+        height: auto;
+    }
+
+    .LOGIN .container-2 {
+        height: auto;
+        min-height: 450px;
+    }
+
+    .LOGIN .paragraph,
+    .LOGIN .container-3,
+    .LOGIN .email,
+    .LOGIN .password-input,
+    .LOGIN .login-wrapper,
+    .LOGIN .paragraph-2,
+    .LOGIN .frame-wrapper {
+        width: 100%;
+    }
+
+    .LOGIN .group-2 {
+        width: 100%;
+        height: auto;
+        min-height: 432px;
+        margin: 0;
+    }
+
+    .LOGIN .rectangle {
+        width: 100%;
+        height: 100%;
+    }
+
+    .LOGIN .text-wrapper-10 {
+        width: calc(100% - 40px);
+    }
+
+    .LOGIN .text-wrapper-11 {
+        left: 0;
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .LOGIN .text-wrapper-4 {
+        font-size: 23px;
+    }
+
+    .LOGIN .container-2 {
+        padding: 24px 18px;
+    }
+
+    .LOGIN .frame-4 {
+        padding: 0;
+        align-self: center;
+    }
+}
+
+
+
+
+
+/* ==========================================
+   LAYOUT LOGIN GRIYA KINASIH
+   ========================================== */
+
+/* 1. Pengaturan dasar */
+html,
+body {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    overflow-x: hidden;
+}
+
+/* 2. Layout utama */
+.LOGIN {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+}
+
+/* Area navbar dan konten */
+.LOGIN > .container {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    background: linear-gradient(
+        180deg,
+        #fafafa 0%,
+        #ffffff 100%
+    );
+}
+
+/* 3. Navbar */
+.LOGIN .header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 76px;
+    flex-shrink: 0;
+    background: #ffffff;
+    border-bottom: 1px solid #eaecf0;
+}
+
+.LOGIN .NAVBAR {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    padding: 0 32px;
+}
+
+.LOGIN .div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0;
+}
+
+.LOGIN .navigation {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+}
+
+.LOGIN .link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 70px;
+}
+
+/* 4. Area utama login */
+.LOGIN .main-content {
+    display: grid;
+    flex: 1 0 auto;
+    place-items: center;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    min-height: 600px;
+    height: auto;
+    margin: 0;
+    padding: 48px 24px;
+}
+
+.LOGIN .container-wrapper {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: center;
+    align-self: center;
+    width: 100%;
+    max-width: 470px;
+    height: auto;
+    margin: 0;
+}
+
+.LOGIN .container-2 {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+    max-width: 470px;
+    height: auto;
+    min-height: 450px;
+    padding: 30px;
+    background: #ffffff;
+    border: 1px solid #eaecf0;
+    border-radius: 18px;
+    box-shadow: 0 12px 28px #1018281f;
+}
+
+/* 5. Judul dan deskripsi */
+.LOGIN .text-wrapper-4 {
+    font-size: 26px;
+    line-height: 1.5;
+    white-space: normal;
+}
+
+.LOGIN .paragraph {
+    width: 100%;
+    height: auto;
+    padding-top: 7px;
+}
+
+.LOGIN .p {
+    width: 100%;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: normal;
+}
+
+/* 6. Form login */
+.LOGIN .container-3 {
+    width: 100%;
+    padding-top: 14px;
+}
+
+.LOGIN .email,
+.LOGIN .password-input {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 45px;
+    min-width: 0;
+}
+
+.LOGIN .frame-2,
+.LOGIN .frame-3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
+}
+
+.LOGIN .frame-3 {
+    gap: 12px;
+}
+
+.LOGIN .text-wrapper-7 {
+    min-width: 0;
+}
+
+/* 7. Tombol login */
+.LOGIN .login-wrapper {
+    width: 100%;
+    height: 50px;
+}
+
+.LOGIN .login-2 {
+    position: relative;
+    top: 10px;
+    left: 0;
+    width: 100%;
+    height: 44px;
+}
+
+/* 8. Login sosial */
+.LOGIN .paragraph-2,
+.LOGIN .frame-4,
+.LOGIN .frame-wrapper {
+    width: 100%;
+}
+
+.LOGIN .frame-4 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 0;
+}
+
+.LOGIN .social-icon-wrapper {
+    display: flex;
+    flex: 0 1 105px;
+    align-items: center;
+    justify-content: center;
+    width: 105px;
+}
+
+.LOGIN .frame-wrapper {
+    height: auto;
+    margin-bottom: 0;
+}
+
+.LOGIN .frame-5 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+/* 9. Footer */
+.LOGIN .group-2 {
+    position: relative;
+    display: block;
+    flex-shrink: 0;
+    width: 100%;
+    max-width: none;
+    height: 300px;
+    margin: 0;
+}
+
+.LOGIN .rectangle {
+    position: absolute;
+    inset: 0 0 auto;
+    width: 100%;
+    height: 250px;
+    background: #ffffff;
+    border: 1px solid #1f653e;
+}
+
+.LOGIN .LOGO-GRIYA-KINASIH-2 {
+    top: 35px;
+    left: 32px;
+}
+
+.LOGIN .GRIYA-KINASIH-2 {
+    top: 38px;
+    left: 95px;
+}
+
+.LOGIN .text-wrapper-10 {
+    top: 105px;
+    left: 32px;
+    width: min(55%, 650px);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.LOGIN .text-wrapper-12 {
+    top: 185px;
+    left: 32px;
+    font-size: 20px;
+}
+
+.LOGIN .panah {
+    top: 185px;
+    left: 175px;
+}
+
+.LOGIN .text-wrapper-13 {
+    top: 38px;
+    right: 10%;
+    left: auto;
+    font-size: 20px;
+}
+
+.LOGIN .map-pin {
+    top: 90px;
+    right: calc(10% + 110px);
+    left: auto;
+}
+
+.LOGIN .phone {
+    top: 140px;
+    right: calc(10% + 110px);
+    left: auto;
+}
+
+.LOGIN .email-2 {
+    top: 190px;
+    right: calc(10% + 110px);
+    left: auto;
+}
+
+.LOGIN .text-wrapper-11 {
+    top: 265px;
+    left: 0;
+    width: 100%;
+    text-align: center;
+}
+
+/* Posisi paragraf footer */
+.LOGIN .text-wrapper-10 {
+    top: 105px;
+    left: 32px;
+    width: min(55%, 650px);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+/* Memperbaiki posisi VIEW MORE */
+.LOGIN .text-wrapper-12 {
+    position: absolute;
+    top: 200px;
+    left: 32px;
+    font-size: 20px;
+    line-height: 1.5;
+    white-space: nowrap;
+    z-index: 2;
+}
+
+/* Memperbaiki posisi ikon panah */
+.LOGIN .panah {
+    position: absolute;
+    top: 205px;
+    left: 175px;
+    width: 24px;
+    height: 24px;
+    z-index: 2;
+}
+/* ==========================================
+   RESPONSIVE TABLET
+   ========================================== */
+
+@media (max-width: 768px) {
+    .LOGIN .NAVBAR {
+        padding: 0 20px;
+    }
+
+    .LOGIN .div {
+        gap: 16px;
+    }
+
+    .LOGIN .navigation {
+        gap: 16px;
+    }
+
+    .LOGIN .main-content {
+        min-height: 550px;
+        padding: 40px 20px;
+    }
+
+    .LOGIN .container-2 {
+        padding: 26px;
+    }
+
+    .LOGIN .text-wrapper-10 {
+        width: 55%;
+        font-size: 12px;
+    }
+
+    .LOGIN .text-wrapper-13 {
+        right: 6%;
+    }
+
+    .LOGIN .map-pin,
+    .LOGIN .phone,
+    .LOGIN .email-2 {
+        right: calc(6% + 110px);
+    }
+}
+
+/* ==========================================
+   RESPONSIVE PONSEL
+   ========================================== */
+
+@media (max-width: 520px) {
+    .LOGIN .header {
+        height: auto;
+        min-height: 68px;
+    }
+
+    .LOGIN .NAVBAR {
+        padding: 10px 16px;
+    }
+
+    .LOGIN .div {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .LOGIN .navigation {
+        order: 3;
+        justify-content: center;
+        width: 100%;
+        gap: 24px;
+    }
+
+    .LOGIN .main-content {
+        min-height: 520px;
+        padding: 32px 16px;
+    }
+
+    .LOGIN .container-2 {
+        min-height: 0;
+        padding: 24px 20px;
+    }
+
+    .LOGIN .text-wrapper-4 {
+        font-size: 22px;
+    }
+
+    .LOGIN .group-2 {
+        height: 370px;
+        min-height: 370px;
+    }
+
+    .LOGIN .rectangle {
+        height: 330px;
+    }
+
+    .LOGIN .LOGO-GRIYA-KINASIH-2 {
+        top: 24px;
+        left: 20px;
+        width: 44px;
+        height: 44px;
+    }
+
+    .LOGIN .GRIYA-KINASIH-2 {
+        top: 26px;
+        left: 68px;
+        font-size: 14px;
+        line-height: 20px;
+    }
+
+    .LOGIN .text-wrapper-10 {
+        top: 85px;
+        left: 20px;
+        width: calc(100% - 40px);
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .LOGIN .text-wrapper-12 {
+        top: 175px;
+        left: 20px;
+        font-size: 17px;
+    }
+
+    .LOGIN .panah {
+        top: 175px;
+        left: 130px;
+        width: 20px;
+        height: 20px;
+    }
+
+    .LOGIN .text-wrapper-13 {
+        top: 225px;
+        right: auto;
+        left: 20px;
+        font-size: 16px;
+    }
+
+    .LOGIN .map-pin {
+        top: 260px;
+        right: auto;
+        left: 20px;
+    }
+
+    .LOGIN .phone {
+        top: 290px;
+        right: auto;
+        left: 20px;
+    }
+
+    .LOGIN .email-2 {
+        top: 320px;
+        right: auto;
+        left: 20px;
+    }
+
+    .LOGIN .text-wrapper-11 {
+        top: 340px;
+        font-size: 11px;
+    }
+
+    @media (max-width: 520px) {
+    .LOGIN .text-wrapper-12 {
+        top: 175px;
+        left: 20px;
+        font-size: 17px;
+    }
+
+    .LOGIN .panah {
+        top: 175px;
+        left: 130px;
+        width: 20px;
+        height: 20px;
+    }
+}
+}
+
+/* Konsistensi font halaman login */
+.LOGIN,
+.LOGIN * {
+    font-family: "Poppins", sans-serif !important;
+}
+
+/* Judul login */
+.LOGIN .text-wrapper-4 {
+    font-size: 24px;
+    font-weight: 400;
+}
+
+/* Label Email dan Password */
+.LOGIN .text-wrapper-5 {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Input Email dan Password */
+.LOGIN input,
+.LOGIN input::placeholder {
+    font-family: "Poppins", sans-serif !important;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+/* Tombol Login */
+.LOGIN .login-2,
+.LOGIN .login-2 .text-wrapper-3 {
+    font-family: "Poppins", sans-serif !important;
+    font-size: 14px;
+    font-weight: 600;
+}
