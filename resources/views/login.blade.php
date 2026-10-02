@@ -230,20 +230,20 @@
             >
         </div>
     </div>
-    <script>
-        const password = document.getElementById('password');
-        const toggle = document.getElementById('togglePassword');
+{{--    <script>--}}
+{{--        const password = document.getElementById('password');--}}
+{{--        const toggle = document.getElementById('togglePassword');--}}
 
-        toggle.addEventListener('click', function () {
-            const isPassword = password.type === 'password';
+{{--        toggle.addEventListener('click', function () {--}}
+{{--            const isPassword = password.type === 'password';--}}
 
-            password.type = isPassword ? 'text' : 'password';
+{{--            password.type = isPassword ? 'text' : 'password';--}}
 
-            toggle.setAttribute(
-                'aria-label',
-                isPassword ? 'Sembunyikan password' : 'Tampilkan password'
-            );
-        });
-    </script>
+{{--            toggle.setAttribute(--}}
+{{--                'aria-label',--}}
+{{--                isPassword ? 'Sembunyikan password' : 'Tampilkan password'--}}
+{{--            );--}}
+{{--        });--}}
+{{--    </script>--}}
 </body>
 </html>
