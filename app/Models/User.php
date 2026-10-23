@@ -2,44 +2,51 @@
 
 namespace App\Models;
 
+use App\Enums\Role;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'email', 'number', 'password', 'role'];
+    protected $table = 'users';
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $keyType = 'string';
+
+    public $incrementing = false;
+
+    protected $fillable = [
+        'name',
+        'email',
+        'phone_number',
+        'password',
+        'google_id',
+    ];
+
+    protected $hidden = [
+        'password',
+    ];
+
+    protected $attributes = [
+        'role' => Role::USER->value,
+    ];
 
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
+            'role' => Role::class,
             'password' => 'hashed',
         ];
     }
 
-    public function rentals(): HasMany
+    protected static function booted(): void
     {
-        return $this->hasMany(Rental::class);
-    }
-
-    public function waitingLists(): HasMany
-    {
-        return $this->hasMany(WaitingList::class);
-    }
-
-    public function userNotifications(): HasMany
-    {
-        return $this->hasMany(Notification::class);
-    }
-
-    public function ratings(): HasMany
-    {
-        return $this->hasMany(Rating::class);
+        static::creating(function (User $user) {
+            $user->id ??= 'USERS-' . strtoupper(Str::random(12));
+        });
     }
 }
