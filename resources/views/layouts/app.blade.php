@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@yield('title', 'Griya Kinasih')</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" href="{{ asset('css/app.css') }}" as="style">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <script type="module">import"https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.4/dist/turbo.es2017-esm.min.js";</script>
+    <style>
+        .turbo-progress-bar {
+            height: 3px;
+            background: #1f653e;
+        }
+    </style>
+    @stack('styles')
+</head>
+<body>
+<div style="min-height:100vh;display:flex;flex-direction:column">
+
+    @include('partials.navbar')
+
+    <main style="flex:1" id="main-content">
+        @hasSection('page-header')
+            <section class="page-header">
+                <div class="page-header-inner">
+                    @yield('page-header')
+                </div>
+            </section>
+        @endif
+
+        @yield('content')
+    </main>
+
+    @include('partials.footer')
+
+</div>
+@stack('scripts')
+<script>
+function toggleNotifDropdown() {
+    var d = document.getElementById('navbarNotifDropdown');
+    if (d) d.classList.toggle('open');
+}
+function tandaiSemuaDibacaNavbar() {
+    document.querySelectorAll('.notif-dd-unread-label').forEach(function(el) { el.remove(); });
+    var badge = document.getElementById('notifBadge');
+    if (badge) badge.style.display = 'none';
+    var countEl = document.getElementById('notifDdCount');
+    if (countEl) countEl.textContent = '0 notifikasi belum dibaca';
+}
+document.addEventListener('click', function(e) {
+    var wrap = document.getElementById('navbarNotifWrap');
+    var d = document.getElementById('navbarNotifDropdown');
+    if (wrap && d && !wrap.contains(e.target)) d.classList.remove('open');
+});
+</script>
+</body>
+</html>
