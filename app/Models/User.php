@@ -24,6 +24,7 @@ class User extends Authenticatable
         'email',
         'phone_number',
         'password',
+        'role',
         'google_id',
     ];
 
@@ -48,5 +49,25 @@ class User extends Authenticatable
         static::creating(function (User $user) {
             $user->id ??= 'USERS-' . strtoupper(Str::random(12));
         });
+    }
+
+    public function rentals(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Rental::class);
+    }
+
+    public function waitingLists(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WaitingList::class);
+    }
+
+    public function propertyReviews(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PropertyReview::class);
+    }
+
+    public function systemNotifications(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SystemNotification::class);
     }
 }
