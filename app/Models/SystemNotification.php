@@ -15,13 +15,19 @@ class SystemNotification extends Model
 
     protected $fillable = [
         'rental_id',
+        'user_id',
         'title',
         'message',
         'type',
+        'target_audience',
+        'is_read',
+        'read_at',
     ];
 
     protected $casts = [
         'type' => NotificationType::class,
+        'is_read' => 'boolean',
+        'read_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -34,5 +40,10 @@ class SystemNotification extends Model
     public function rental(): BelongsTo
     {
         return $this->belongsTo(Rental::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 }

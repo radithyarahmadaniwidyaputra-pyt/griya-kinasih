@@ -17,9 +17,11 @@ class StoreSystemNotificationRequest extends FormRequest
     {
         return [
             'rental_id' => ['nullable', 'string', 'exists:rentals,id'],
+            'user_id' => ['nullable', 'string', 'exists:users,id'],
             'title' => ['required', 'string', 'max:255'],
             'message' => ['required', 'string'],
             'type' => ['sometimes', 'required', Rule::enum(NotificationType::class)],
+            'target_audience' => ['nullable', 'string', 'in:all,active_tenants,waiting_list,overdue_bills,single'],
         ];
     }
 }

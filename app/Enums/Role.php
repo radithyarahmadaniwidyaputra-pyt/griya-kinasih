@@ -3,6 +3,6 @@
 namespace App\Enums;
 
 enum Role: string {
-    case USER = 'pengguna';
+    case USER = 'user';
     case ADMIN = 'admin';
 }

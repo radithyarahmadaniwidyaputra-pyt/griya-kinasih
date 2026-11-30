@@ -14,6 +14,16 @@ class SystemNotificationResource extends JsonResource
             'title' => $this->title,
             'message' => $this->message,
             'type' => $this->type,
+            'target_audience' => $this->target_audience,
+            'is_read' => (bool) $this->is_read,
+            'read_at' => $this->read_at,
+            'user' => $this->whenLoaded('user', function () {
+                return [
+                    'id' => $this->user->id,
+                    'name' => $this->user->name,
+                    'email' => $this->user->email,
+                ];
+            }),
             'rental' => $this->whenLoaded('rental', function () {
                 return [
                     'id' => $this->rental->id,
