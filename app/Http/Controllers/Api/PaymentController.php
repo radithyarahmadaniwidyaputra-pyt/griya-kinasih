@@ -22,7 +22,7 @@ class PaymentController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Payment::with(['bill.rental.user']);
+        $query = Payment::with(['bill.rental.user', 'bill.rental.property']);
 
         if ($request->user()->role !== Role::ADMIN) {
             $query->whereHas('bill.rental', function ($q) use ($request) {
@@ -30,8 +30,39 @@ class PaymentController extends Controller
             });
         }
 
+        if ($search = $request->query('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('id', 'like', "%{$search}%")
+                  ->orWhere('transaction_id', 'like', "%{$search}%")
+                  ->orWhereHas('bill', function ($qBill) use ($search) {
+                      $qBill->where('id', 'like', "%{$search}%")
+                            ->orWhereHas('rental', function ($qRental) use ($search) {
+                                $qRental->whereHas('user', function ($qUser) use ($search) {
+                                    $qUser->where('name', 'like', "%{$search}%")
+                                          ->orWhere('email', 'like', "%{$search}%")
+                                          ->orWhere('phone_number', 'like', "%{$search}%");
+                                })->orWhereHas('property', function ($qProperty) use ($search) {
+                                    $qProperty->where('name', 'like', "%{$search}%");
+                                });
+                            });
+                  });
+            });
+        }
+
         if ($status = $request->query('status')) {
             $query->where('status', $status);
+        }
+
+        if ($method = ($request->query('method') ?? $request->query('payment_type'))) {
+            $query->where('payment_type', 'like', "%{$method}%");
+        }
+
+        if ($fromDate = $request->query('from_date')) {
+            $query->whereDate('created_at', '>=', $fromDate);
+        }
+
+        if ($toDate = $request->query('to_date')) {
+            $query->whereDate('created_at', '<=', $toDate);
         }
 
         $payments = $query->latest()->paginate($request->query('per_page', 10));
@@ -221,5 +252,85 @@ class PaymentController extends Controller
         }
 
         return response()->json(['message' => 'Callback processed']);
+    }
+
+    public function invoice(Request $request, Payment $payment)
+    {
+        $payment->load(['bill.rental.user', 'bill.rental.property']);
+
+        if ($request->user()->role !== \App\Enums\Role::ADMIN && $payment->bill?->rental?->user_id !== $request->user()->id) {
+            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+        }
+
+        if ($request->query('format') === 'pdf' || $request->boolean('download')) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.payment_invoice', compact('payment'))
+                ->setPaper('a4', 'portrait');
+            return $pdf->download("Invoice-{$payment->id}.pdf");
+        }
+
+        return view('invoices.payment_invoice', compact('payment'));
+    }
+
+    public function exportCsv(Request $request)
+    {
+        $query = Payment::with(['bill.rental.user', 'bill.rental.property']);
+
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+
+        if ($fromDate = $request->query('from_date')) {
+            $query->whereDate('created_at', '>=', $fromDate);
+        }
+
+        if ($toDate = $request->query('to_date')) {
+            $query->whereDate('created_at', '<=', $toDate);
+        }
+
+        $payments = $query->latest()->get();
+
+        $filename = 'transaksi-pembayaran-' . date('Y-m-d-His') . '.csv';
+
+        return response()->streamDownload(function () use ($payments) {
+            $handle = fopen('php://output', 'w');
+            
+            // BOM UTF-8 for Excel compatibility
+            fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
+
+            fputcsv($handle, [
+                'ID Transaksi',
+                'ID Tagihan',
+                'ID Sewaan',
+                'Nama Penyewa',
+                'Email',
+                'No Telepon',
+                'Properti',
+                'Nominal (Rp)',
+                'Metode Pembayaran',
+                'Waktu Transaksi',
+                'Status'
+            ], ';');
+
+            foreach ($payments as $p) {
+                fputcsv($handle, [
+                    $p->id,
+                    $p->bill_id,
+                    $p->bill?->rental_id ?? '-',
+                    $p->bill?->rental?->user?->name ?? '-',
+                    $p->bill?->rental?->user?->email ?? '-',
+                    $p->bill?->rental?->user?->phone_number ?? '-',
+                    $p->bill?->rental?->property?->name ?? '-',
+                    (float) $p->amount,
+                    $p->payment_type ?? 'Midtrans',
+                    $p->transaction_time ?? $p->created_at->format('Y-m-d H:i:s'),
+                    $p->status instanceof \App\Enums\PaymentStatus ? $p->status->value : $p->status,
+                ], ';');
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
     }
 }

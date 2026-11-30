@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\ActivityType;
 use App\Enums\BillStatus;
+use App\Enums\Role;
 use App\Helpers\ApiResponse;
+use App\Helpers\GeneralNotification;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bill\StoreBillRequest;
 use App\Http\Requests\Bill\UpdateBillRequest;
 use App\Http\Resources\Api\BillResource;
+use App\Models\ActivityLog;
 use App\Models\Bill;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use App\Enums\Role;
 
 class BillController extends Controller
 {
@@ -70,4 +74,36 @@ class BillController extends Controller
         );
     }
 
+    public function remind(Bill $bill): JsonResponse
+    {
+        $bill->load(['rental.user', 'rental.property']);
+
+        if ($bill->status === BillStatus::PAID) {
+            return ApiResponse::error('Tagihan ini sudah lunas, pengingat tidak dapat dikirimkan.', 400);
+        }
+
+        $user = $bill->rental?->user;
+        if (!$user) {
+            return ApiResponse::error('Penyewa untuk tagihan ini tidak ditemukan.', 404);
+        }
+
+        $propertyName = $bill->rental->property?->name ?? 'Properti Griya Kinasih';
+        $amountFormatted = 'Rp ' . number_format((float) $bill->amount, 0, ',', '.');
+        $dueDate = Carbon::parse($bill->due_date)->translatedFormat('d F Y');
+        $periodStart = Carbon::parse($bill->period_start)->format('d/m/Y');
+        $periodEnd = Carbon::parse($bill->period_end)->format('d/m/Y');
+
+        $title = "Pengingat Pembayaran Tagihan: {$bill->code}";
+        $message = "Halo {$user->name}, ini adalah pengingat untuk pembayaran tagihan sewa {$propertyName} (Periode: {$periodStart} - {$periodEnd}) sebesar {$amountFormatted} dengan batas waktu pembayaran {$dueDate}. Silakan segera lakukan pembayaran melalui aplikasi.";
+
+        $user->notify(new GeneralNotification($title, $message));
+
+        ActivityLog::log(
+            ActivityType::BILL,
+            "Pengingat tagihan dikirim.",
+            "Admin mengirimkan pengingat pembayaran tagihan {$bill->code} ke penyewa {$user->name} ({$user->email})."
+        );
+
+        return ApiResponse::success("Pengingat pembayaran tagihan {$bill->code} berhasil dikirimkan ke {$user->email}.");
+    }
 }

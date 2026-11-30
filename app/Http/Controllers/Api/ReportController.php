@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\BillStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\RentalStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Models\Bill;
 use App\Models\Payment;
 use App\Models\Property;
+use App\Models\Rental;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use App\Http\Requests\Report\GetAnnualSummaryRequest;
@@ -26,17 +30,44 @@ class ReportController extends Controller
             ->whereYear('created_at', $currentYear)
             ->sum('amount');
 
+        $totalPayments = Payment::count();
         $totalSuccessfulPayments = Payment::where('status', PaymentStatus::SUCCESS)->count();
+        $paymentSuccessRate = $totalPayments > 0 ? round(($totalSuccessfulPayments / $totalPayments) * 100, 1) : 0;
+
+        $activeTenants = Rental::where('status', RentalStatus::ACTIVE)->count();
+        $pendingBills = Bill::where('status', BillStatus::PENDING)->count();
 
         $occupiedProperties = Property::where('occupied_unit', '>', 0)->count();
-
         $totalProperties = Property::count();
+
+        $totalUnits = (int) Property::sum('unit');
+        $occupiedUnits = (int) Property::sum('occupied_unit');
+        $occupancyRate = $totalUnits > 0 ? round(($occupiedUnits / $totalUnits) * 100, 1) : 0;
+
+        $availableProperties = Property::whereColumn('occupied_unit', '<', 'unit')->count();
+        $waitingListCount = \App\Models\WaitingList::where('status', \App\Enums\WaitingListStatus::WAITING)->count();
+        $upcomingDueBills = Bill::where('status', BillStatus::PENDING)
+            ->whereBetween('due_date', [Carbon::today(), Carbon::today()->addDays(3)])
+            ->count();
+        $expiringRentals = Rental::where('status', RentalStatus::ACTIVE)
+            ->whereBetween('end_date', [Carbon::today(), Carbon::today()->addDays(7)])
+            ->count();
 
         $data = [
             'this_month_revenue' => (float) $thisMonthRevenue,
             'successful_payments' => $totalSuccessfulPayments,
+            'active_tenants' => $activeTenants,
+            'pending_bills' => $pendingBills,
+            'available_properties' => $availableProperties,
+            'waiting_list_count' => $waitingListCount,
+            'upcoming_due_bills' => $upcomingDueBills,
+            'expiring_rentals' => $expiringRentals,
             'occupied_properties' => $occupiedProperties,
             'total_properties' => $totalProperties,
+            'total_units' => $totalUnits,
+            'occupied_units' => $occupiedUnits,
+            'occupancy_rate' => $occupancyRate,
+            'payment_success_rate' => $paymentSuccessRate,
         ];
 
         return ApiResponse::success(
@@ -47,11 +78,19 @@ class ReportController extends Controller
 
     public function annualSummary(GetAnnualSummaryRequest $request): JsonResponse
     {
-        $year = $request->query('year');
+        $year = $request->query('year', Carbon::now()->year);
+        $type = $request->query('type');
 
-        $payments = Payment::where('status', PaymentStatus::SUCCESS)
-            ->whereYear('created_at', $year)
-            ->get(['amount', 'created_at']);
+        $query = Payment::where('status', PaymentStatus::SUCCESS)
+            ->whereYear('payments.created_at', $year);
+
+        if ($type) {
+            $query->whereHas('bill.rental.property', function ($q) use ($type) {
+                $q->where('type', $type);
+            });
+        }
+
+        $payments = $query->get(['amount', 'created_at']);
 
         $summary = [];
         $previousRevenue = null;
@@ -84,5 +123,70 @@ class ReportController extends Controller
             'Ringkasan tahunan berhasil diambil.',
             ReportAnnualSummaryResource::collection($summary)->response()->getData(true)
         );
+    }
+
+    public function exportCsv(Request $request)
+    {
+        $year = $request->query('year', Carbon::now()->year);
+        $type = $request->query('type');
+
+        $query = Payment::where('status', PaymentStatus::SUCCESS)
+            ->whereYear('payments.created_at', $year);
+
+        if ($type) {
+            $query->whereHas('bill.rental.property', function ($q) use ($type) {
+                $q->where('type', $type);
+            });
+        }
+
+        $payments = $query->get(['amount', 'created_at']);
+
+        $filename = "laporan-keuangan-{$year}" . ($type ? "-{$type}" : '') . '-' . date('Ymd-His') . '.csv';
+
+        return response()->streamDownload(function () use ($payments, $year, $type) {
+            $handle = fopen('php://output', 'w');
+            
+            // BOM UTF-8 for Excel
+            fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
+
+            fputcsv($handle, [
+                'Tahun',
+                'No Bulan',
+                'Nama Bulan',
+                'Kategori',
+                'Jumlah Transaksi Berhasil',
+                'Total Pendapatan (Rp)',
+                'Pertumbuhan (Rp)'
+            ], ';');
+
+            $previousRevenue = null;
+
+            for ($month = 1; $month <= 12; $month++) {
+                $monthPayments = $payments->filter(function ($payment) use ($month) {
+                    return $payment->created_at->month === $month;
+                });
+
+                $revenue = (float) $monthPayments->sum('amount');
+                $count = $monthPayments->count();
+                $growth = ($month > 1 && $previousRevenue !== null) ? ($revenue - $previousRevenue) : 0;
+
+                fputcsv($handle, [
+                    $year,
+                    $month,
+                    Carbon::create()->month($month)->translatedFormat('F'),
+                    $type ? strtoupper($type) : 'SEMUA',
+                    $count,
+                    $revenue,
+                    $growth,
+                ], ';');
+
+                $previousRevenue = $revenue;
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
     }
 }
