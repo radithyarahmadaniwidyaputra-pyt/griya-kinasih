@@ -183,16 +183,27 @@ class FullIntegrationFlowTest extends TestCase
         $this->assertTrue(SystemNotification::where('rental_id', $rentalId)->exists());
         $this->assertTrue(ActivityLog::where('message', 'like', "%{$billId}%")->exists());
 
-        // Invoice HTML & PDF (API + Web) must render without TypeError and show status-success
+        // Invoice HTML & PDF (API + Web) must render Figma layout without errors
         $invApi = $this->actingAs($this->tenant, 'sanctum')->get("/api/payments/{$payId}/invoice");
-        $invApi->assertStatus(200)->assertSee('status-success');
+        $invApi->assertStatus(200)
+            ->assertSee('INVOICE PEMBAYARAN')
+            ->assertSee('INV-')
+            ->assertSee('Rincian biaya sewa')
+            ->assertSee('Total pembayaran')
+            ->assertSee('Cetak Invoice')
+            ->assertSee('Unduh PDF')
+            ->assertSee('status-success')
+            ->assertSee('Pembayaran tercatat berhasil');
 
         $invPdf = $this->actingAs($this->tenant, 'sanctum')->get("/api/payments/{$payId}/invoice?format=pdf");
         $invPdf->assertStatus(200);
         $this->assertStringContainsString('application/pdf', (string) $invPdf->headers->get('content-type'));
 
         $invWeb = $this->actingAs($this->tenant)->get("/pembayaran/{$payId}/invoice");
-        $invWeb->assertStatus(200)->assertSee('status-success');
+        $invWeb->assertStatus(200)
+            ->assertSee('INVOICE PEMBAYARAN')
+            ->assertSee('Kembali ke Detail Pembayaran')
+            ->assertSee('status-success');
 
         // Mark all notifications read route must NOT be shadowed by admin wildcard
         $readAll = $this->actingAs($this->tenant, 'sanctum')->patchJson('/api/system-notifications/read-all');

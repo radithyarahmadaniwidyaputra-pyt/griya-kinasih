@@ -1,303 +1,700 @@
+@php
+    use App\Enums\PaymentStatus;
+    use Carbon\Carbon;
+
+    $isPdf = (bool) ($isPdf ?? false);
+    $bill = $payment->bill;
+    $rental = $bill?->rental;
+    $tenant = $rental?->user;
+    $property = $rental?->property;
+
+    $invoiceNumber = 'INV-' . $payment->id;
+    $invoiceDate = $payment->created_at
+        ? Carbon::parse($payment->created_at)->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y')
+        : '-';
+    $transactionRef = $payment->id;
+
+    $tenantName = $tenant?->name ?? 'Penyewa';
+    $tenantContact = $tenant?->phone_number ?: ($tenant?->email ?? '-');
+    $propertyName = $property?->name ?? 'Unit Griya Kinasih';
+
+    $periodStart = $bill?->period_start
+        ? Carbon::parse($bill->period_start)->locale('id')->translatedFormat('d M Y')
+        : '-';
+    $periodEnd = $bill?->period_end
+        ? Carbon::parse($bill->period_end)->locale('id')->translatedFormat('d M Y')
+        : '-';
+    $periodText = ($periodStart !== '-' || $periodEnd !== '-') ? ($periodStart . ' - ' . $periodEnd) : '-';
+
+    $amountValue = (float) ($payment->amount ?? $bill?->amount ?? 0);
+    $amountFormatted = 'Rp' . number_format($amountValue, 0, ',', '.');
+
+    $rawMethod = strtolower((string) ($payment->payment_type ?? ''));
+    $methodLabels = [
+        'bank_transfer' => 'Transfer Bank',
+        'qris' => 'QRIS',
+        'gopay' => 'GoPay',
+        'shopeepay' => 'ShopeePay',
+        'credit_card' => 'Kartu Kredit',
+        'cstore' => 'Minimarket',
+        'echannel' => 'Mandiri Bill',
+        'permata' => 'Permata VA',
+        'bca_va' => 'BCA Virtual Account',
+        'bni_va' => 'BNI Virtual Account',
+        'bri_va' => 'BRI Virtual Account',
+        'local_simulation' => 'Simulasi Lokal',
+        'cash' => 'Tunai',
+    ];
+    $paymentMethod = $rawMethod !== ''
+        ? ($methodLabels[$rawMethod] ?? ucwords(str_replace('_', ' ', $rawMethod)))
+        : '-';
+
+    $statusEnum = $payment->status instanceof PaymentStatus
+        ? $payment->status
+        : PaymentStatus::tryFrom((string) $payment->status);
+
+    $statusMeta = match ($statusEnum) {
+        PaymentStatus::SUCCESS => [
+            'label' => 'Berhasil',
+            'class' => 'status-success',
+            'note' => 'Pembayaran tercatat berhasil. Terima kasih atas pembayaran Anda.',
+        ],
+        PaymentStatus::PENDING => [
+            'label' => 'Pending',
+            'class' => 'status-pending',
+            'note' => 'Transaksi masih pending. Nominal di atas belum dinyatakan lunas.',
+        ],
+        PaymentStatus::FAILED => [
+            'label' => 'Gagal',
+            'class' => 'status-failed',
+            'note' => 'Transaksi gagal. Nominal di atas bukan bukti pembayaran berhasil.',
+        ],
+        PaymentStatus::EXPIRED => [
+            'label' => 'Kedaluwarsa',
+            'class' => 'status-failed',
+            'note' => 'Transaksi kedaluwarsa. Nominal di atas bukan bukti pembayaran berhasil.',
+        ],
+        PaymentStatus::CANCELLED => [
+            'label' => 'Batal',
+            'class' => 'status-failed',
+            'note' => 'Transaksi dibatalkan. Nominal di atas bukan bukti pembayaran berhasil.',
+        ],
+        default => [
+            'label' => ucfirst((string) ($payment->status?->value ?? $payment->status ?? 'Pending')),
+            'class' => 'status-pending',
+            'note' => 'Status pembayaran mengikuti catatan transaksi terbaru.',
+        ],
+    };
+
+    $paidTimestamp = $payment->settlement_time ?? $payment->transaction_time;
+    $paymentDateText = ($statusEnum === PaymentStatus::SUCCESS && $paidTimestamp)
+        ? Carbon::parse($paidTimestamp)->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y, H.i') . ' WIB'
+        : 'Belum dibayar';
+
+    $backUrl = $backUrl ?? route('detail-pembayaran', ['id' => $payment->id]);
+    $backLabel = $backLabel ?? 'Kembali ke Detail Pembayaran';
+    $pdfUrl = request()->fullUrlWithQuery(['format' => 'pdf']);
+
+    $logoPath = public_path('assets/logo-invoice.jpg');
+    $logoSrc = ($isPdf && is_file($logoPath))
+        ? 'data:image/jpeg;base64,' . base64_encode(file_get_contents($logoPath))
+        : asset('assets/logo-invoice.jpg');
+@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Invoice Pembayaran - {{ $payment->id }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoice {{ $invoiceNumber }} - Griya Kinasih</title>
+    @unless($isPdf)
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    @endunless
     <style>
-        * {
+        @page {
+            size: A4 portrait;
+            margin: 0;
+        }
+
+        *, *::before, *::after {
             box-sizing: border-box;
+        }
+
+        body {
             margin: 0;
             padding: 0;
-            font-family: Arial, Helvetica, sans-serif;
-        }
-        body {
-            background-color: #f8fafc;
-            color: #1e293b;
-            padding: 30px 15px;
-            font-size: 13px;
+            color: #222222;
+            font-size: 12px;
             line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        @if($isPdf)
+            background-color: #ffffff;
+            font-family: 'Helvetica', 'DejaVu Sans', Arial, sans-serif;
+        @else
+            background-color: #fafafa;
+            font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+        @endif
         }
-        .invoice-box {
-            max-width: 800px;
-            margin: auto;
-            background: #ffffff;
-            padding: 35px;
-            border-radius: 8px;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-            border: 1px solid #e2e8f0;
+
+        .preview-wrapper {
+            max-width: 1356px;
+            margin: 0 auto;
+            padding: 32px 42px 64px;
         }
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            border-bottom: 2px solid #2563eb;
-            padding-bottom: 18px;
+
+        .preview-header {
             margin-bottom: 24px;
         }
-        .company-title {
-            font-size: 22px;
-            font-weight: 800;
-            color: #1e3a8a;
-            letter-spacing: 0.5px;
-        }
-        .company-subtitle {
-            font-size: 12px;
-            color: #64748b;
-        }
-        .invoice-title {
-            text-align: right;
-        }
-        .invoice-title h2 {
-            font-size: 20px;
-            color: #0f172a;
-            font-weight: 800;
-            margin-bottom: 4px;
-        }
-        .invoice-title span {
-            font-size: 12px;
-            color: #64748b;
-            font-family: monospace;
-        }
-        .status-badge {
-            display: inline-block;
-            margin-top: 6px;
-            padding: 4px 10px;
-            border-radius: 4px;
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-        }
-        .status-success {
-            background-color: #dcfce7;
-            color: #15803d;
-            border: 1px solid #bbf7d0;
-        }
-        .status-pending {
-            background-color: #fef9c3;
-            color: #a16207;
-            border: 1px solid #fde047;
-        }
-        .status-failed {
-            background-color: #fee2e2;
-            color: #b91c1c;
-            border: 1px solid #fca5a5;
-        }
-        .details-grid {
+
+        .toolbar {
             display: flex;
+            align-items: center;
             justify-content: space-between;
-            margin-bottom: 28px;
-            gap: 20px;
+            gap: 16px;
+            margin-bottom: 24px;
         }
-        .details-col {
-            flex: 1;
-        }
-        .details-col h4 {
-            font-size: 12px;
-            text-transform: uppercase;
-            color: #64748b;
-            font-weight: 700;
-            margin-bottom: 8px;
-            letter-spacing: 0.5px;
-        }
-        .details-col p {
-            font-size: 13px;
-            margin-bottom: 4px;
-            color: #1e293b;
-        }
-        .table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 28px;
-        }
-        .table th {
-            background-color: #f1f5f9;
-            color: #334155;
-            font-size: 12px;
-            font-weight: 700;
-            text-transform: uppercase;
-            text-align: left;
-            padding: 10px 12px;
-            border-bottom: 1px solid #cbd5e1;
-        }
-        .table td {
-            padding: 12px;
-            border-bottom: 1px solid #e2e8f0;
-            font-size: 13px;
-        }
-        .text-right {
-            text-align: right;
-        }
-        .total-section {
+
+        .toolbar-actions {
             display: flex;
-            justify-content: flex-end;
-            margin-bottom: 30px;
+            align-items: center;
+            gap: 12px;
         }
-        .total-box {
-            width: 280px;
-        }
-        .total-row {
-            display: flex;
-            justify-content: space-between;
-            padding: 6px 0;
-            font-size: 13px;
-        }
-        .total-row.grand-total {
-            border-top: 2px solid #0f172a;
-            padding-top: 10px;
-            font-size: 16px;
-            font-weight: 800;
-            color: #0f172a;
-        }
-        .footer {
-            border-top: 1px solid #e2e8f0;
-            padding-top: 18px;
-            text-align: center;
-            font-size: 12px;
-            color: #64748b;
-        }
-        .no-print {
-            max-width: 800px;
-            margin: 0 auto 16px auto;
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-        }
+
         .btn {
-            display: inline-block;
-            padding: 8px 16px;
-            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 10px 18px;
+            border-radius: 8px;
+            font-family: inherit;
             font-size: 13px;
             font-weight: 600;
+            line-height: 1.25;
             text-decoration: none;
             cursor: pointer;
-            border: none;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
         }
-        .btn-print {
-            background: #2563eb;
-            color: white;
+
+        .btn:focus-visible {
+            outline: 2px solid #074337;
+            outline-offset: 2px;
         }
-        .btn-download {
-            background: #0f172a;
-            color: white;
+
+        .btn:active {
+            transform: translateY(1px);
         }
+
+        .btn-primary {
+            background-color: #1f653e;
+            border: 1px solid #1f653e;
+            color: #ffffff;
+        }
+
+        .btn-primary:hover {
+            background-color: #185031;
+            border-color: #185031;
+        }
+
+        .btn-secondary {
+            background-color: #ffffff;
+            border: 1px solid #dfdfdf;
+            color: #4d4d4d;
+        }
+
+        .btn-secondary:hover {
+            background-color: #f4f4f4;
+            border-color: #cccccc;
+            color: #222222;
+        }
+
+        .preview-title {
+            margin: 0 0 6px 0;
+            font-size: 26px;
+            font-weight: 700;
+            line-height: 1.25;
+            color: #222222;
+        }
+
+        .preview-subtitle {
+            margin: 0;
+            font-size: 12px;
+            font-weight: 400;
+            color: #4d4d4d;
+        }
+
+        .invoice-sheet {
+            width: {{ $isPdf ? '100%' : '794px' }};
+            max-width: 100%;
+            min-height: {{ $isPdf ? 'auto' : '1123px' }};
+            margin: 0 auto;
+            padding: 48px;
+            background-color: #ffffff;
+            box-shadow: {{ $isPdf ? 'none' : '0 4px 18px rgba(0, 0, 0, 0.08)' }};
+        }
+
+        .doc-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        .identity-block {
+            border-bottom: 2px solid #074337;
+            padding-bottom: 22px;
+            margin-bottom: 28px;
+        }
+
+        .logo-cell {
+            width: 80px;
+            vertical-align: middle;
+        }
+
+        .logo-img {
+            display: block;
+            width: 64px;
+            height: 64px;
+            object-fit: contain;
+            border-radius: 6px;
+        }
+
+        .brand-cell {
+            vertical-align: middle;
+        }
+
+        .brand-name {
+            margin: 0 0 2px 0;
+            font-size: 23px;
+            font-weight: 700;
+            line-height: 1.2;
+            color: #074337;
+        }
+
+        .brand-doc-title {
+            margin: 0;
+            font-size: 17px;
+            font-weight: 600;
+            line-height: 1.25;
+            letter-spacing: 0.4px;
+            color: #074337;
+        }
+
+        .section-block {
+            margin-bottom: 28px;
+        }
+
+        .kv-label {
+            width: 185px;
+            padding: 0 12px 12px 0;
+            vertical-align: top;
+            font-size: 12px;
+            font-weight: 400;
+            color: #4d4d4d;
+        }
+
+        .kv-value {
+            padding: 0 0 12px 0;
+            vertical-align: top;
+            font-size: 13px;
+            font-weight: 600;
+            color: #222222;
+            word-break: break-word;
+        }
+
+        .kv-row-last .kv-label,
+        .kv-row-last .kv-value {
+            padding-bottom: 0;
+        }
+
+        .party-col-left {
+            width: 50%;
+            padding-right: 12px;
+            vertical-align: top;
+        }
+
+        .party-col-right {
+            width: 50%;
+            padding-left: 12px;
+            vertical-align: top;
+        }
+
+        .eyebrow {
+            margin: 0 0 8px 0;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: #4d4d4d;
+        }
+
+        .party-name {
+            margin: 0 0 4px 0;
+            font-size: 16px;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #222222;
+            word-break: break-word;
+        }
+
+        .unit-name {
+            margin: 0 0 8px 0;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.35;
+            color: #222222;
+            word-break: break-word;
+        }
+
+        .party-meta {
+            margin: 0;
+            font-size: 12px;
+            font-weight: 400;
+            color: #4d4d4d;
+            word-break: break-word;
+        }
+
+        .period-label {
+            margin: 0 0 2px 0;
+            font-size: 11px;
+            font-weight: 400;
+            color: #4d4d4d;
+        }
+
+        .section-heading {
+            margin: 0 0 12px 0;
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #222222;
+        }
+
+        .line-items-header th {
+            padding: 10px 14px;
+            background-color: #f3fbf6;
+            font-size: 11px;
+            font-weight: 600;
+            color: #074337;
+            text-align: left;
+        }
+
+        .line-items-header th.col-amount {
+            width: 170px;
+            text-align: right;
+        }
+
+        .line-items-row td {
+            padding: 14px;
+            border-bottom: 1px solid #ededed;
+            vertical-align: top;
+            font-size: 12px;
+            font-weight: 400;
+            color: #222222;
+            word-break: break-word;
+        }
+
+        .line-items-row td.col-amount {
+            font-size: 13px;
+            font-weight: 600;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .total-banner {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+            background-color: #f3fbf6;
+        }
+
+        .total-banner td {
+            padding: 14px 16px;
+            vertical-align: middle;
+        }
+
+        .total-label {
+            font-size: 14px;
+            font-weight: 600;
+            color: #074337;
+        }
+
+        .total-amount {
+            font-size: 20px;
+            font-weight: 700;
+            color: #074337;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .status-success {
+            color: #074337;
+        }
+
+        .status-pending,
+        .status-failed {
+            color: #222222;
+        }
+
+        .notes-block {
+            margin-top: 32px;
+            padding-top: 18px;
+            border-top: 1px solid #ededed;
+        }
+
+        .note-primary {
+            margin: 0 0 12px 0;
+            font-size: 11px;
+            font-weight: 400;
+            color: #4d4d4d;
+        }
+
+        .note-secondary {
+            margin: 0;
+            font-size: 10px;
+            font-weight: 400;
+            color: #4d4d4d;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn {
+                transition: none;
+            }
+            .btn:active {
+                transform: none;
+            }
+        }
+
+        @media screen and (max-width: 860px) {
+            .preview-wrapper {
+                padding: 20px 16px 40px;
+            }
+
+            .invoice-sheet {
+                width: 100%;
+                min-height: auto;
+                padding: 24px 18px;
+            }
+        }
+
+        @media screen and (max-width: 600px) {
+            .toolbar {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+                margin-bottom: 18px;
+            }
+
+            .toolbar-actions {
+                flex-direction: column;
+                width: 100%;
+                gap: 10px;
+            }
+
+            .toolbar .btn {
+                width: 100%;
+            }
+
+            .preview-title {
+                font-size: 22px;
+            }
+
+            .brand-name {
+                font-size: 19px;
+            }
+
+            .brand-doc-title {
+                font-size: 14px;
+            }
+
+            .parties-table,
+            .parties-table tbody,
+            .parties-table tr,
+            .parties-table td {
+                display: block;
+                width: 100%;
+            }
+
+            .party-col-left {
+                padding-right: 0;
+            }
+
+            .party-col-right {
+                padding-left: 0;
+                margin-top: 18px;
+            }
+
+            .kv-table,
+            .kv-table tbody,
+            .kv-table tr,
+            .kv-table td {
+                display: block;
+                width: 100%;
+            }
+
+            .kv-label {
+                width: 100%;
+                padding: 0 0 2px 0;
+            }
+
+            .kv-value {
+                padding: 0 0 12px 0;
+            }
+
+            .total-label {
+                font-size: 13px;
+            }
+
+            .total-amount {
+                font-size: 17px;
+            }
+        }
+
         @media print {
             body {
-                background: white;
-                padding: 0;
+                background-color: #ffffff;
             }
-            .invoice-box {
-                box-shadow: none;
-                border: none;
-                padding: 0;
-            }
+
             .no-print {
                 display: none !important;
+            }
+
+            .preview-wrapper {
+                max-width: none;
+                padding: 0;
+                margin: 0;
+            }
+
+            .invoice-sheet {
+                width: 100%;
+                max-width: none;
+                min-height: auto;
+                padding: 48px;
+                margin: 0;
+                box-shadow: none;
             }
         }
     </style>
 </head>
 <body>
+@if(!$isPdf)
+<div class="preview-wrapper">
+    <header class="preview-header no-print">
+        <nav class="toolbar" aria-label="Navigasi pratinjau invoice">
+            <a href="{{ $backUrl }}" class="btn btn-secondary">{{ $backLabel }}</a>
+            <div class="toolbar-actions">
+                <button type="button" class="btn btn-primary" onclick="window.print()">Cetak Invoice</button>
+                <a href="{{ $pdfUrl }}" class="btn btn-secondary">Unduh PDF</a>
+            </div>
+        </nav>
+        <h1 class="preview-title">Invoice Pembayaran</h1>
+        <p class="preview-subtitle">{{ $transactionRef }} &bull; {{ $tenantName }} &bull; A4 (210 &times; 297 mm)</p>
+    </header>
+    <main>
+@else
+<main>
+@endif
+        <article class="invoice-sheet" aria-label="Dokumen Invoice Pembayaran">
+            <div class="identity-block">
+                <table class="doc-table" role="presentation">
+                    <tr>
+                        <td class="logo-cell">
+                            <img src="{{ $logoSrc }}" alt="Logo Griya Kinasih" width="64" height="64" class="logo-img">
+                        </td>
+                        <td class="brand-cell">
+                            <p class="brand-name">Griya Kinasih</p>
+                            <p class="brand-doc-title">INVOICE PEMBAYARAN</p>
+                        </td>
+                    </tr>
+                </table>
+            </div>
 
-<div class="no-print">
-    <button class="btn btn-print" onclick="window.print()">🖨️ Cetak Invoice (A4)</button>
-    <a class="btn btn-download" href="?format=pdf">📥 Unduh File PDF</a>
+            <div class="section-block">
+                <table class="doc-table kv-table" role="presentation">
+                    <tr>
+                        <td class="kv-label">Nomor invoice</td>
+                        <td class="kv-value">{{ $invoiceNumber }}</td>
+                    </tr>
+                    <tr>
+                        <td class="kv-label">Tanggal invoice</td>
+                        <td class="kv-value">{{ $invoiceDate }}</td>
+                    </tr>
+                    <tr class="kv-row-last">
+                        <td class="kv-label">Referensi transaksi</td>
+                        <td class="kv-value">{{ $transactionRef }}</td>
+                    </tr>
+                </table>
+            </div>
+
+            <div class="section-block">
+                <table class="doc-table parties-table" role="presentation">
+                    <tr>
+                        <td class="party-col-left">
+                            <p class="eyebrow">INFORMASI PENYEWA</p>
+                            <p class="party-name">{{ $tenantName }}</p>
+                            <p class="party-meta">{{ $tenantContact }}</p>
+                        </td>
+                        <td class="party-col-right">
+                            <p class="eyebrow">PROPERTI / UNIT</p>
+                            <p class="unit-name">{{ $propertyName }}</p>
+                            <p class="period-label">Periode penyewaan</p>
+                            <p class="party-meta">{{ $periodText }}</p>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+
+            <div class="section-block">
+                <h2 class="section-heading">Rincian biaya sewa</h2>
+                <table class="doc-table">
+                    <thead>
+                        <tr class="line-items-header">
+                            <th>Keterangan</th>
+                            <th class="col-amount">Jumlah</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="line-items-row">
+                            <td>Biaya sewa - {{ $propertyName }}</td>
+                            <td class="col-amount">{{ $amountFormatted }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="section-block">
+                <table class="total-banner" role="presentation">
+                    <tr>
+                        <td class="total-label">Total pembayaran</td>
+                        <td class="total-amount">{{ $amountFormatted }}</td>
+                    </tr>
+                </table>
+
+                <table class="doc-table kv-table" role="presentation">
+                    <tr>
+                        <td class="kv-label">Metode pembayaran</td>
+                        <td class="kv-value">{{ $paymentMethod }}</td>
+                    </tr>
+                    <tr>
+                        <td class="kv-label">Tanggal pembayaran</td>
+                        <td class="kv-value">{{ $paymentDateText }}</td>
+                    </tr>
+                    <tr class="kv-row-last">
+                        <td class="kv-label">Status pembayaran</td>
+                        <td class="kv-value {{ $statusMeta['class'] }}">{{ $statusMeta['label'] }}</td>
+                    </tr>
+                </table>
+            </div>
+
+            <div class="notes-block">
+                <p class="note-primary">{{ $statusMeta['note'] }}</p>
+                <p class="note-secondary">Dokumen merujuk transaksi {{ $transactionRef }}. Tidak ada biaya tambahan di luar data transaksi.</p>
+            </div>
+        </article>
+@if(!$isPdf)
+    </main>
 </div>
-
-<div class="invoice-box">
-    <div class="header">
-        <div>
-            <div class="company-title">GRIYA KINASIH</div>
-            <div class="company-subtitle">Hunian Kos Eksklusif & Sewa Ruko Strategis</div>
-            <div class="company-subtitle">Yogyakarta, Indonesia</div>
-        </div>
-        <div class="invoice-title">
-            <h2>BUKTI PEMBAYARAN</h2>
-            <span>#{{ $payment->id }}</span>
-            <br>
-            @php
-                $statusVal = $payment->status instanceof \BackedEnum ? $payment->status->value : $payment->status;
-                $statusClass = in_array(strtolower((string) $statusVal), ['berhasil', 'sukses', 'success'], true)
-                    ? 'status-success'
-                    : (in_array(strtolower((string) $statusVal), ['menunggu', 'pending'], true) ? 'status-pending' : 'status-failed');
-            @endphp
-            <span class="status-badge {{ $statusClass }}">
-                {{ strtoupper($statusVal) }}
-            </span>
-        </div>
-    </div>
-
-    <div class="details-grid">
-        <div class="details-col">
-            <h4>Diterbitkan Untuk:</h4>
-            <p><strong>{{ $payment->bill?->rental?->user?->name ?? 'Penyewa' }}</strong></p>
-            <p>{{ $payment->bill?->rental?->user?->email ?? '-' }}</p>
-            <p>{{ $payment->bill?->rental?->user?->phone_number ?? '-' }}</p>
-        </div>
-        <div class="details-col">
-            <h4>Informasi Properti:</h4>
-            @php
-                $propType = $payment->bill?->rental?->property?->type;
-                $propTypeStr = $propType instanceof \BackedEnum ? $propType->value : ($propType ?? 'KOS');
-            @endphp
-            <p><strong>{{ $payment->bill?->rental?->property?->name ?? 'Properti Griya Kinasih' }}</strong></p>
-            <p>Tipe: {{ strtoupper((string) $propTypeStr) }}</p>
-            <p>{{ $payment->bill?->rental?->property?->address ?? '-' }}</p>
-        </div>
-        <div class="details-col text-right">
-            <h4>Waktu Transaksi:</h4>
-            <p><strong>Tanggal:</strong> {{ $payment->created_at->translatedFormat('d F Y') }}</p>
-            <p><strong>Jam:</strong> {{ $payment->created_at->format('H:i') }} WIB</p>
-            <p><strong>Metode:</strong> {{ strtoupper($payment->payment_type ?? 'Midtrans Payment') }}</p>
-        </div>
-    </div>
-
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Deskripsi Tagihan</th>
-                <th>Periode Sewa</th>
-                <th class="text-right">Jumlah</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td>
-                    <strong>Sewa Properti {{ $payment->bill?->rental?->property?->name ?? '' }}</strong>
-                    <br>
-                    <small style="color: #64748b;">Tagihan ID: {{ $payment->bill_id }} | Sewaan ID: {{ $payment->bill?->rental_id ?? '-' }}</small>
-                </td>
-                <td>
-                    {{ $payment->bill?->period_start?->translatedFormat('d M Y') ?? '-' }} s/d {{ $payment->bill?->period_end?->translatedFormat('d M Y') ?? '-' }}
-                </td>
-                <td class="text-right">
-                    Rp {{ number_format($payment->amount, 0, ',', '.') }}
-                </td>
-            </tr>
-        </tbody>
-    </table>
-
-    <div class="total-section">
-        <div class="total-box">
-            <div class="total-row">
-                <span>Subtotal:</span>
-                <span>Rp {{ number_format($payment->amount, 0, ',', '.') }}</span>
-            </div>
-            <div class="total-row">
-                <span>Biaya Layanan:</span>
-                <span>Rp 0</span>
-            </div>
-            <div class="total-row grand-total">
-                <span>Total Dibayar:</span>
-                <span>Rp {{ number_format($payment->amount, 0, ',', '.') }}</span>
-            </div>
-        </div>
-    </div>
-
-    <div class="footer">
-        <p>Terima kasih telah melakukan pembayaran tepat waktu di Griya Kinasih.</p>
-        <p style="margin-top: 4px; font-size: 11px;">Invoice ini sah dan diterbitkan secara otomatis oleh sistem payment gateway terintegrasi.</p>
-    </div>
-</div>
-
+@else
+</main>
+@endif
 </body>
 </html>

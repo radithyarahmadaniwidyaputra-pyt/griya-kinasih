@@ -454,13 +454,33 @@ class PaymentController extends Controller
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
-        if ($request->query('format') === 'pdf' || $request->boolean('download')) {
-            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.payment_invoice', compact('payment'))
+        return self::renderInvoice($request, $payment, $request->user());
+    }
+
+    /**
+     * Render HTML preview or downloadable A4 PDF invoice for an authorized viewer.
+     */
+    public static function renderInvoice(Request $request, Payment $payment, $user)
+    {
+        $isAdmin = $user->role === \App\Enums\Role::ADMIN;
+        $data = [
+            'payment' => $payment,
+            'isPdf' => $request->query('format') === 'pdf' || $request->boolean('download'),
+            'backUrl' => $isAdmin
+                ? route('admin.pembayaran')
+                : route('detail-pembayaran', ['id' => $payment->id]),
+            'backLabel' => $isAdmin
+                ? 'Kembali ke Kelola Pembayaran'
+                : 'Kembali ke Detail Pembayaran',
+        ];
+
+        if ($data['isPdf']) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.payment_invoice', $data)
                 ->setPaper('a4', 'portrait');
             return $pdf->download("Invoice-{$payment->id}.pdf");
         }
 
-        return view('invoices.payment_invoice', compact('payment'));
+        return view('invoices.payment_invoice', $data);
     }
 
     public function exportCsv(Request $request)

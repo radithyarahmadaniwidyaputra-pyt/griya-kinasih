@@ -128,12 +128,6 @@ class PageController extends Controller
             abort(403, 'Anda tidak memiliki akses ke invoice ini.');
         }
 
-        if ($request->query('format') === 'pdf' || $request->boolean('download')) {
-            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.payment_invoice', compact('payment'))
-                ->setPaper('a4', 'portrait');
-            return $pdf->download("Invoice-{$payment->id}.pdf");
-        }
-
-        return view('invoices.payment_invoice', compact('payment'));
+        return \App\Http\Controllers\Api\PaymentController::renderInvoice($request, $payment, $user);
     }
 }
