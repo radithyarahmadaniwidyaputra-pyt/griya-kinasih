@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\ActivityType;
+use App\Enums\NotificationType;
 use App\Enums\PropertyDuration;
+use App\Enums\PropertyStatus;
 use App\Enums\RentalStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Rental\StoreRentalRequest;
@@ -12,6 +14,7 @@ use App\Http\Requests\Rental\TerminateRentalRequest;
 use App\Http\Resources\Api\RentalResource;
 use App\Models\Property;
 use App\Models\Rental;
+use App\Models\SystemNotification;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use App\Helpers\ApiResponse;
@@ -19,13 +22,15 @@ use App\Models\Bill;
 use App\Enums\BillStatus;
 use App\Enums\Role;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use App\Helpers\GeneralNotification;
 
 class RentalController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Rental::with(['user', 'property']);
+        $query = Rental::with(['user', 'property.images', 'bills.payments']);
 
         if ($request->user()->role !== Role::ADMIN) {
             $query->where('user_id', $request->user()->id);
@@ -62,43 +67,71 @@ class RentalController extends Controller
 
     public function store(StoreRentalRequest $request): JsonResponse
     {
-        $property = Property::findOrFail($request->property_id);
-        
-        if ($property->occupied_unit >= $property->unit) {
-            return ApiResponse::error('Properti ini sudah penuh / tidak tersedia.', 400);
-        }
-        
-        $durationCount = (int) $request->input('duration_count', 1);
+        $durationCount = (int) ($request->input('duration_count') ?? 1);
         $startDate = Carbon::parse($request->start_date);
-        $endDate = $startDate->copy();
-        
-        if ($property->duration === PropertyDuration::ANNUAL->value) {
-            $endDate->addYears($durationCount);
-            $firstPeriodEnd = $startDate->copy()->addYear();
-        } else {
-            $endDate->addMonths($durationCount);
-            $firstPeriodEnd = $startDate->copy()->addMonth();
+
+        $result = DB::transaction(function () use ($request, $durationCount, $startDate) {
+            $property = Property::lockForUpdate()->findOrFail($request->property_id);
+
+            if ($property->status === PropertyStatus::MAINTENANCE) {
+                return ['error' => ApiResponse::error('Properti ini sedang dalam pemeriksaan/perbaikan.', null, 400)];
+            }
+
+            if ($property->occupied_unit >= $property->unit) {
+                return ['error' => ApiResponse::error('Properti ini sudah penuh / tidak tersedia.', null, 400)];
+            }
+
+            $endDate = $startDate->copy();
+            if ($property->duration === PropertyDuration::ANNUAL) {
+                $endDate->addYears($durationCount);
+                $firstPeriodEnd = $startDate->copy()->addYear();
+            } else {
+                $endDate->addMonths($durationCount);
+                $firstPeriodEnd = $startDate->copy()->addMonth();
+            }
+
+            $rental = Rental::create([
+                'user_id' => $request->user()->id,
+                'property_id' => $property->id,
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+                'duration_count' => $durationCount,
+                'status' => RentalStatus::PAYMENT,
+            ]);
+
+            Bill::create([
+                'rental_id' => $rental->id,
+                'amount' => $property->price,
+                'due_date' => Carbon::now()->addHours(24),
+                'period_start' => $startDate,
+                'period_end' => $firstPeriodEnd,
+                'status' => BillStatus::PENDING,
+            ]);
+
+            $property->increment('occupied_unit');
+            $property->refresh();
+            if ($property->occupied_unit >= $property->unit && $property->status !== PropertyStatus::MAINTENANCE) {
+                $property->update(['status' => PropertyStatus::FULL]);
+            }
+
+            SystemNotification::create([
+                'user_id' => $request->user()->id,
+                'rental_id' => $rental->id,
+                'title' => 'Booking Menunggu Pembayaran',
+                'message' => "Booking {$property->name} berhasil dibuat. Selesaikan pembayaran dalam 1x24 jam.",
+                'type' => NotificationType::RENTAL_UPDATE,
+                'target_audience' => 'single',
+            ]);
+
+            return ['rental' => $rental, 'property' => $property];
+        });
+
+        if (isset($result['error'])) {
+            return $result['error'];
         }
 
-        $rental = Rental::create([
-            'user_id' => $request->user()->id,
-            'property_id' => $property->id,
-            'start_date' => $startDate,
-            'end_date' => $endDate,
-            'duration_count' => $durationCount,
-            'status' => RentalStatus::PAYMENT,
-        ]);
-
-        Bill::create([
-            'rental_id' => $rental->id,
-            'amount' => $property->price,
-            'due_date' => Carbon::now()->addHours(24), // Batas waktu 24 jam
-            'period_start' => $startDate,
-            'period_end' => $firstPeriodEnd,
-            'status' => BillStatus::PENDING,
-        ]);
-
-        $property->increment('occupied_unit');
+        $rental = $result['rental'];
+        $property = $result['property'];
 
         \App\Models\ActivityLog::log(
             \App\Enums\ActivityType::RENTAL,
@@ -113,7 +146,7 @@ class RentalController extends Controller
 
         return ApiResponse::success(
             'Rental berhasil ditambahkan.',
-            new RentalResource($rental->load(['user', 'property'])),
+            new RentalResource($rental->load(['user', 'property.images', 'bills'])),
             201
         );
     }
@@ -121,23 +154,23 @@ class RentalController extends Controller
     public function show(Request $request, Rental $rental): JsonResponse
     {
         if ($request->user()->role !== \App\Enums\Role::ADMIN && $rental->user_id !== $request->user()->id) {
-            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+            return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
         return ApiResponse::success(
             'Detail rental berhasil diambil.',
-            new RentalResource($rental->load(['user', 'property', 'bills']))
+            new RentalResource($rental->load(['user', 'property.images', 'bills.payments']))
         );
     }
 
     public function generateNextBill(Request $request, Rental $rental): JsonResponse
     {
         if ($request->user()->role !== Role::ADMIN && $rental->user_id !== $request->user()->id) {
-            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+            return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
         if ($rental->status !== RentalStatus::ACTIVE) {
-            return ApiResponse::error('Tagihan berikutnya hanya dapat diterbitkan untuk sewaan yang berstatus AKTIF.', 400);
+            return ApiResponse::error('Tagihan berikutnya hanya dapat diterbitkan untuk sewaan yang berstatus AKTIF.', null, 400);
         }
 
         $pendingBill = $rental->bills()->where('status', BillStatus::PENDING)->latest('period_end')->first();
@@ -151,15 +184,15 @@ class RentalController extends Controller
         $latestBill = $rental->bills()->orderBy('period_end', 'desc')->first();
 
         if ($latestBill && $latestBill->status !== BillStatus::PAID) {
-            return ApiResponse::error('Tagihan periode sebelumnya belum diselesaikan.', 400);
+            return ApiResponse::error('Tagihan periode sebelumnya belum diselesaikan.', null, 400);
         }
 
         if ($latestBill && $latestBill->period_end->greaterThanOrEqualTo($rental->end_date)) {
-            return ApiResponse::error('Semua tagihan untuk masa sewa ini sudah terbit hingga akhir masa kontrak.', 400);
+            return ApiResponse::error('Semua tagihan untuk masa sewa ini sudah terbit hingga akhir masa kontrak.', null, 400);
         }
 
         $nextStart = $latestBill ? $latestBill->period_end->copy() : Carbon::parse($rental->start_date);
-        $isAnnual = ($rental->property->duration === PropertyDuration::ANNUAL->value);
+        $isAnnual = ($rental->property->duration === PropertyDuration::ANNUAL);
         $nextEnd = $isAnnual ? $nextStart->copy()->addYear() : $nextStart->copy()->addMonth();
 
         if ($nextEnd->greaterThan($rental->end_date)) {
@@ -167,7 +200,7 @@ class RentalController extends Controller
         }
 
         $dueDate = $nextStart->copy();
-        if ($dueDate->isPast() || $dueDate->diffInDays(Carbon::today()) < 3) {
+        if ($dueDate->isPast() || Carbon::today()->diffInDays($dueDate, false) < 3) {
             $dueDate = Carbon::today()->addDays(3);
         }
 
@@ -201,7 +234,7 @@ class RentalController extends Controller
     public function terminate(TerminateRentalRequest $request, Rental $rental): JsonResponse
     {
         if (in_array($rental->status, [RentalStatus::COMPLETED, RentalStatus::CANCELLED, RentalStatus::TERMINATED])) {
-            return ApiResponse::error('Sewaan ini sudah tidak aktif atau sudah selesai.', 400);
+            return ApiResponse::error('Sewaan ini sudah tidak aktif atau sudah selesai.', null, 400);
         }
 
         $rental->load(['user', 'property']);
@@ -221,14 +254,28 @@ class RentalController extends Controller
         }
 
         if ($inspectUnit) {
-            $rental->property->update(['status' => \App\Enums\PropertyStatus::MAINTENANCE]);
+            $rental->property->update(['status' => PropertyStatus::MAINTENANCE]);
+        } else {
+            $rental->property->refresh();
+            if ($rental->property->occupied_unit < $rental->property->unit && $rental->property->status === PropertyStatus::FULL) {
+                $rental->property->update(['status' => PropertyStatus::AVAILABLE]);
+            }
         }
 
         \App\Models\ActivityLog::log(
             ActivityType::RENTAL,
             "Admin menghentikan sewaan.",
-            "Sewaan {$rental->id} milik {$rental->user->name} dihentikan oleh Admin. Alasan: {$reason}."
+            Str::limit("Sewaan {$rental->id} milik {$rental->user->name} dihentikan oleh Admin. Alasan: {$reason}.", 240)
         );
+
+        SystemNotification::create([
+            'user_id' => $rental->user_id,
+            'rental_id' => $rental->id,
+            'title' => 'Sewaan Dihentikan Oleh Pengelola',
+            'message' => "Sewaan {$rental->property->name} telah dihentikan. Alasan: {$reason}.",
+            'type' => NotificationType::RENTAL_UPDATE,
+            'target_audience' => 'single',
+        ]);
 
         $rental->user->notify(new GeneralNotification(
             "Pemberitahuan Penghentian Sewaan",
@@ -244,11 +291,11 @@ class RentalController extends Controller
     public function cancel(Request $request, Rental $rental): JsonResponse
     {
         if ($request->user()->role !== Role::ADMIN && $rental->user_id !== $request->user()->id) {
-            return ApiResponse::error('Anda tidak memiliki akses ke data sewaan ini.', 403);
+            return ApiResponse::error('Anda tidak memiliki akses ke data sewaan ini.', null, 403);
         }
 
         if ($rental->status !== RentalStatus::PAYMENT) {
-            return ApiResponse::error('Pembatalan pemesanan mandiri hanya dapat dilakukan saat status masih menunggu pembayaran.', 400);
+            return ApiResponse::error('Pembatalan pemesanan mandiri hanya dapat dilakukan saat status masih menunggu pembayaran.', null, 400);
         }
 
         $rental->load(['user', 'property']);
@@ -261,6 +308,10 @@ class RentalController extends Controller
 
         if ($rental->property && $rental->property->occupied_unit > 0) {
             $rental->property->decrement('occupied_unit');
+            $rental->property->refresh();
+            if ($rental->property->occupied_unit < $rental->property->unit && $rental->property->status !== PropertyStatus::MAINTENANCE) {
+                $rental->property->update(['status' => PropertyStatus::AVAILABLE]);
+            }
         }
 
         // Tawarkan ke antrean waiting list berikutnya jika ada

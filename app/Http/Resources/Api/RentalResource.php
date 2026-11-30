@@ -32,6 +32,14 @@ class RentalResource extends JsonResource
                     'type' => $this->property->type,
                     'price' => $this->property->price,
                     'duration' => $this->property->duration,
+                    'address' => $this->property->address,
+                    'images' => $this->property->relationLoaded('images')
+                        ? $this->property->images->map(fn ($img) => [
+                            'id' => $img->id,
+                            'image_path' => $img->image_path,
+                            'image_url' => asset('storage/' . $img->image_path),
+                        ])
+                        : [],
                 ];
             }),
             'bills' => BillResource::collection($this->whenLoaded('bills')),

@@ -48,12 +48,12 @@ class GenerateRecurringBillsCommand extends Command
             }
 
             // Syarat 4: Diterbitkan jika mendekati akhir periode (misal 10 hari sebelum periode berakhir)
-            if ($latestBill->period_end->diffInDays(Carbon::today(), false) > 10) {
+            if (Carbon::today()->diffInDays($latestBill->period_end, false) > 10) {
                 continue;
             }
 
             $nextStart = $latestBill->period_end->copy();
-            $isAnnual = ($rental->property->duration === PropertyDuration::ANNUAL->value);
+            $isAnnual = ($rental->property->duration === PropertyDuration::ANNUAL);
             $nextEnd = $isAnnual ? $nextStart->copy()->addYear() : $nextStart->copy()->addMonth();
 
             if ($nextEnd->greaterThan($rental->end_date)) {
@@ -62,7 +62,7 @@ class GenerateRecurringBillsCommand extends Command
 
             // Batas waktu pembayaran (jatuh tempo) adalah tanggal mulai periode baru atau min 3 hari ke depan
             $dueDate = $nextStart->copy();
-            if ($dueDate->isPast() || $dueDate->diffInDays(Carbon::today()) < 3) {
+            if ($dueDate->isPast() || Carbon::today()->diffInDays($dueDate, false) < 3) {
                 $dueDate = Carbon::today()->addDays(3);
             }
 

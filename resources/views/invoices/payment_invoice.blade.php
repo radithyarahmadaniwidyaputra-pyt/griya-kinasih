@@ -215,8 +215,10 @@
             <span>#{{ $payment->id }}</span>
             <br>
             @php
-                $statusVal = $payment->status instanceof \App\Enums\PaymentStatus ? $payment->status->value : $payment->status;
-                $statusClass = ($statusVal === 'sukses' || $statusVal === 'SUCCESS') ? 'status-success' : (($statusVal === 'menunggu' || $statusVal === 'PENDING') ? 'status-pending' : 'status-failed');
+                $statusVal = $payment->status instanceof \BackedEnum ? $payment->status->value : $payment->status;
+                $statusClass = in_array(strtolower((string) $statusVal), ['berhasil', 'sukses', 'success'], true)
+                    ? 'status-success'
+                    : (in_array(strtolower((string) $statusVal), ['menunggu', 'pending'], true) ? 'status-pending' : 'status-failed');
             @endphp
             <span class="status-badge {{ $statusClass }}">
                 {{ strtoupper($statusVal) }}
@@ -233,8 +235,12 @@
         </div>
         <div class="details-col">
             <h4>Informasi Properti:</h4>
+            @php
+                $propType = $payment->bill?->rental?->property?->type;
+                $propTypeStr = $propType instanceof \BackedEnum ? $propType->value : ($propType ?? 'KOS');
+            @endphp
             <p><strong>{{ $payment->bill?->rental?->property?->name ?? 'Properti Griya Kinasih' }}</strong></p>
-            <p>Tipe: {{ strtoupper($payment->bill?->rental?->property?->type ?? 'KOS') }}</p>
+            <p>Tipe: {{ strtoupper((string) $propTypeStr) }}</p>
             <p>{{ $payment->bill?->rental?->property?->address ?? '-' }}</p>
         </div>
         <div class="details-col text-right">

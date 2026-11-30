@@ -1,5 +1,6 @@
 <?php
 namespace App\Http\Controllers\Api;
+use App\Enums\PropertyStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Property\StorePropertyRequest;
@@ -7,6 +8,7 @@ use App\Http\Requests\Property\UpdatePropertyRequest;
 use App\Http\Resources\Api\PropertyResource;
 use App\Models\Property;
 use App\Models\PropertyImage;
+use App\Models\Rental;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -56,6 +58,10 @@ class PropertyController extends Controller
         $images = $request->file('images', []);
         unset($validated['facilities'], $validated['images']);
         $property = Property::create($validated);
+        $property->refresh();
+        if (($property->unit ?? 0) > 0 && ($property->occupied_unit ?? 0) >= $property->unit && $property->status !== PropertyStatus::MAINTENANCE) {
+            $property->update(['status' => PropertyStatus::FULL]);
+        }
         if (!empty($facilities)) {
             $property->facilities()->attach($facilities);
         }
@@ -77,7 +83,16 @@ class PropertyController extends Controller
         $deletedImages = $validated['deleted_images'] ?? [];
         $images = $request->file('images', []);
         unset($validated['facilities'], $validated['images'], $validated['deleted_images']);
+        $explicitStatus = $validated['status'] ?? null;
         $property->update($validated);
+        $property->refresh();
+        if ($explicitStatus === null && $property->status !== PropertyStatus::MAINTENANCE) {
+            if (($property->unit ?? 0) > 0 && ($property->occupied_unit ?? 0) >= $property->unit) {
+                $property->update(['status' => PropertyStatus::FULL]);
+            } elseif (($property->occupied_unit ?? 0) < ($property->unit ?? 0) && $property->status === PropertyStatus::FULL) {
+                $property->update(['status' => PropertyStatus::AVAILABLE]);
+            }
+        }
         if ($facilities !== null) {
             $property->facilities()->sync($facilities);
         }
@@ -102,6 +117,14 @@ class PropertyController extends Controller
     }
     public function destroy(Property $property, Request $request): JsonResponse
     {
+        if (Rental::where('property_id', $property->id)->exists()) {
+            return ApiResponse::error(
+                'Properti tidak dapat dihapus karena masih memiliki riwayat sewaan.',
+                null,
+                409
+            );
+        }
+
         foreach ($property->images as $image) {
             Storage::disk('public')->delete($image->image_path);
         }

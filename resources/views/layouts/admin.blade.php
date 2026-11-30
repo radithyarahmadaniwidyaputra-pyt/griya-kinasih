@@ -3,19 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Admin - Griya Kinasih')</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="preload" href="{{ asset('css/admin.css') }}" as="style">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}">
+    <script>
+        window.__GK_SESSION_USER__ = @json(session('user'));
+    </script>
+    <script src="{{ asset('js/gk-api.js') }}"></script>
     <script type="module">import"https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.4/dist/turbo.es2017-esm.min.js";</script>
     <style>.turbo-progress-bar{height:3px;background:#1f653e}</style>
     @stack('css')
 </head>
 <body>
 <div class="admin-wrap">
-    {{-- Sidebar: data-turbo-permanent agar tidak di-re-render saat navigasi Turbo --}}
+    {{-- Sidebar --}}
     <aside class="admin-sidebar" id="admin-sidebar" data-turbo-permanent>
         <div class="sidebar-brand">
             <div class="brand-title">GK Admin</div>
@@ -71,10 +76,12 @@
 
     {{-- Main Container --}}
     <div class="admin-main">
-        <header class="admin-header" id="admin-header" data-turbo-permanent>
+        <header class="admin-header" id="admin-header" style="justify-content:space-between">
+            <a href="{{ route('beranda') }}" class="btn-admin-outline" style="height:34px;font-size:12px">Lihat Website</a>
             <div class="header-user">
-                <div class="header-avatar">A</div>
-                <span>Admin Griya Kinasih</span>
+                <div class="header-avatar" id="gk-admin-avatar">{{ session('user.initials', 'A') }}</div>
+                <span id="gk-admin-name">{{ session('user.name', 'Admin Griya Kinasih') }}</span>
+                <button type="button" onclick="GK.logout()" class="btn-admin-outline" style="height:32px;padding:0 12px;font-size:12px;margin-left:8px">Logout</button>
             </div>
         </header>
 
@@ -85,23 +92,24 @@
 </div>
 
 <script>
-// Update sidebar active link berdasarkan URL saat ini
 function updateSidebarActive() {
     var path = window.location.pathname;
     document.querySelectorAll('#admin-sidebar .sidebar-nav a').forEach(function(a) {
-        var href = a.getAttribute('href');
+        var href;
+        try {
+            href = new URL(a.href, window.location.origin).pathname;
+        } catch (e) {
+            href = a.getAttribute('href');
+        }
         if (!href) return;
-        // /admin hanya exact match; yang lain prefix match
         var isActive = (href === '/admin')
             ? (path === '/admin' || path === '/admin/')
-            : (path === href || path.startsWith(href + '/') || path.startsWith(href + '?'));
+            : (path === href || path.startsWith(href + '/'));
         a.classList.toggle('active', isActive);
     });
 }
 
-// Re-inisialisasi event listener setiap kali konten baru dimuat Turbo
 function initPageListeners() {
-    // Dropdown
     document.querySelectorAll('.custom-dropdown-trigger').forEach(function(btn) {
         if (btn._ddInited) return;
         btn._ddInited = true;
@@ -115,7 +123,6 @@ function initPageListeners() {
         });
     });
 
-    // Modal overlay close on backdrop click
     document.querySelectorAll('.modal-overlay').forEach(function(m) {
         if (m._modalInited) return;
         m._modalInited = true;
@@ -127,7 +134,6 @@ function initPageListeners() {
         });
     });
 
-    // Toggle switches
     document.querySelectorAll('.toggle-switch').forEach(function(t) {
         if (t._toggleInited) return;
         t._toggleInited = true;
@@ -135,14 +141,6 @@ function initPageListeners() {
     });
 }
 
-// Tutup semua dropdown saat klik di luar
-document.addEventListener('click', function(e) {
-    document.querySelectorAll('.custom-dropdown.open').forEach(function(d) {
-        if (!d.contains(e.target)) d.classList.remove('open');
-    });
-});
-
-// Dropdown select helper (dipanggil dari onclick di blade)
 function selectDropdown(dropdownId, labelId, value, callback) {
     var dd = document.getElementById(dropdownId);
     if (dd) {
@@ -152,7 +150,7 @@ function selectDropdown(dropdownId, labelId, value, callback) {
         });
         dd.classList.remove('open');
     }
-    if (typeof callback === 'function') callback();
+    if (typeof callback === 'function') callback(value);
 }
 
 function openModal(id) {
@@ -167,30 +165,36 @@ function closeModal(id) {
     document.body.style.overflow = '';
 }
 
-// Jalankan saat halaman pertama kali load
-document.addEventListener('DOMContentLoaded', function() {
-    updateSidebarActive();
-    initPageListeners();
-});
+if (!window._gkAdminListenersInited) {
+    window._gkAdminListenersInited = true;
 
-// Jalankan setiap kali Turbo selesai swap konten halaman
-document.addEventListener('turbo:load', function() {
-    updateSidebarActive();
-    initPageListeners();
-    // Pastikan scroll posisi & overflow reset
-    document.body.style.overflow = '';
-});
+    document.addEventListener('click', function(e) {
+        document.querySelectorAll('.custom-dropdown.open').forEach(function(d) {
+            if (!d.contains(e.target)) d.classList.remove('open');
+        });
+    });
 
-// Saat Turbo mulai render, tutup modal & dropdown yang masih terbuka
-document.addEventListener('turbo:before-render', function() {
-    document.querySelectorAll('.modal-overlay.show').forEach(function(m) {
-        m.classList.remove('show');
+    document.addEventListener('DOMContentLoaded', function() {
+        updateSidebarActive();
+        initPageListeners();
     });
-    document.querySelectorAll('.custom-dropdown.open').forEach(function(d) {
-        d.classList.remove('open');
+
+    document.addEventListener('turbo:load', function() {
+        updateSidebarActive();
+        initPageListeners();
+        document.body.style.overflow = '';
     });
-    document.body.style.overflow = '';
-});
+
+    document.addEventListener('turbo:before-render', function() {
+        document.querySelectorAll('.modal-overlay.show').forEach(function(m) {
+            m.classList.remove('show');
+        });
+        document.querySelectorAll('.custom-dropdown.open').forEach(function(d) {
+            d.classList.remove('open');
+        });
+        document.body.style.overflow = '';
+    });
+}
 </script>
 @stack('js')
 </body>

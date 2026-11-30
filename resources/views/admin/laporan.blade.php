@@ -2,131 +2,168 @@
 @section('title','Laporan - Admin Griya Kinasih')
 
 @section('content')
-<div class="admin-page-label">ADMIN</div>
-<h1 class="admin-page-title">Laporan</h1>
-<p class="admin-page-sub">Ringkasan pendapatan dan aktivitas pengelolaan.</p>
+<div id="gk-admin-laporan">
+    <div class="admin-header-flex">
+        <div>
+            <div class="admin-page-label">ADMIN</div>
+            <h1 class="admin-page-title">Laporan</h1>
+            <p class="admin-page-sub">Ringkasan pendapatan dan aktivitas pengelolaan.</p>
+        </div>
+        <button type="button" class="btn-admin-outline" id="gk-al-export">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Export CSV
+        </button>
+    </div>
 
-{{-- 3 Stat Cards sesuai LAPORAN.png --}}
-<div class="stat-cards" style="grid-template-columns:repeat(3,1fr)">
-    <div class="stat-card">
-        <div class="stat-card-label">Pendapatan September</div>
-        <div class="stat-card-value">Rp32,4 jt</div>
-        <div class="stat-card-sub">+12,8% vs Agustus</div>
-        <div class="sparkline">
-            <div class="bar" style="height:45%;background:#a0c4ad"></div>
-            <div class="bar" style="height:55%;background:#a0c4ad"></div>
-            <div class="bar" style="height:50%;background:#a0c4ad"></div>
-            <div class="bar" style="height:75%;background:#a0c4ad"></div>
-            <div class="bar" style="height:65%;background:#a0c4ad"></div>
-            <div class="bar" style="height:90%;background:#1f653e"></div>
+    <div class="stat-cards" style="grid-template-columns:repeat(3,1fr)">
+        <div class="stat-card">
+            <div class="stat-card-label">Pendapatan Bulan Ini</div>
+            <div class="stat-card-value" id="gk-al-rev">Rp0</div>
+            <div class="stat-card-sub" id="gk-al-rev-sub">Transaksi berhasil bulan ini</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-card-label">Pembayaran Berhasil</div>
+            <div class="stat-card-value" id="gk-al-pay">0</div>
+            <div class="stat-card-sub" id="gk-al-rate">0% success rate</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-card-label">Okupansi Properti</div>
+            <div class="stat-card-value" id="gk-al-occ">0%</div>
+            <div class="stat-card-sub" id="gk-al-units">0 / 0 unit terisi</div>
         </div>
     </div>
-    <div class="stat-card">
-        <div class="stat-card-label">Pembayaran Berhasil</div>
-        <div class="stat-card-value">24</div>
-        <div class="stat-card-sub">96% success rate</div>
-        <div class="sparkline">
-            <div class="bar" style="height:60%;background:#a0c4ad"></div>
-            <div class="bar" style="height:50%;background:#a0c4ad"></div>
-            <div class="bar" style="height:70%;background:#a0c4ad"></div>
-            <div class="bar" style="height:80%;background:#a0c4ad"></div>
-            <div class="bar" style="height:75%;background:#a0c4ad"></div>
-            <div class="bar" style="height:95%;background:#1f653e"></div>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-card-label">Properti Terisi</div>
-        <div class="stat-card-value">83%</div>
-        <div class="stat-card-sub">24 / 29 unit aktif</div>
-        <div class="sparkline">
-            <div class="bar" style="height:55%;background:#a0c4ad"></div>
-            <div class="bar" style="height:60%;background:#a0c4ad"></div>
-            <div class="bar" style="height:65%;background:#a0c4ad"></div>
-            <div class="bar" style="height:70%;background:#a0c4ad"></div>
-            <div class="bar" style="height:75%;background:#a0c4ad"></div>
-            <div class="bar" style="height:85%;background:#1f653e"></div>
-        </div>
-    </div>
-</div>
 
-<div class="data-panel">
-    <div class="data-panel-header">
-        <div class="data-panel-title">Ringkasan Pendapatan Bulanan</div>
-        <div class="data-filters">
-            <div class="custom-dropdown" id="dropdown-lap-tipe">
-                <div class="custom-dropdown-trigger"><span id="label-lap-tipe">Semua Tipe</span></div>
-                <div class="custom-dropdown-menu">
-                    <button class="selected" onclick="selectDropdown('dropdown-lap-tipe','label-lap-tipe','Semua Tipe')">Semua Tipe</button>
-                    <button onclick="selectDropdown('dropdown-lap-tipe','label-lap-tipe','Kos')">Kos</button>
-                    <button onclick="selectDropdown('dropdown-lap-tipe','label-lap-tipe','Ruko')">Ruko</button>
+    <div class="data-panel">
+        <div class="data-panel-header">
+            <div class="data-panel-title">Ringkasan Pendapatan Bulanan</div>
+            <div class="data-filters">
+                <div class="custom-dropdown" id="dropdown-lap-tipe">
+                    <div class="custom-dropdown-trigger"><span id="label-lap-tipe">Semua Tipe</span></div>
+                    <div class="custom-dropdown-menu">
+                        <button type="button" class="selected" data-val="">Semua Tipe</button>
+                        <button type="button" data-val="kos">Kos</button>
+                        <button type="button" data-val="ruko">Ruko</button>
+                    </div>
                 </div>
-            </div>
-            <div class="custom-dropdown" id="dropdown-lap-tahun">
-                <div class="custom-dropdown-trigger"><span id="label-lap-tahun">2026</span></div>
-                <div class="custom-dropdown-menu">
-                    <button class="selected" onclick="selectDropdown('dropdown-lap-tahun','label-lap-tahun','2026')">2026</button>
-                    <button onclick="selectDropdown('dropdown-lap-tahun','label-lap-tahun','2025')">2025</button>
+                <div class="custom-dropdown" id="dropdown-lap-tahun">
+                    <div class="custom-dropdown-trigger"><span id="label-lap-tahun">{{ date('Y') }}</span></div>
+                    <div class="custom-dropdown-menu">
+                        @for($y = (int)date('Y'); $y >= (int)date('Y') - 2; $y--)
+                            <button type="button" class="{{ $y === (int)date('Y') ? 'selected' : '' }}" data-val="{{ $y }}">{{ $y }}</button>
+                        @endfor
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
-    <div class="chart-placeholder" style="height:220px;padding:24px 0">
-        <div class="chart-bar-group"><div class="chart-bar" style="height:75px"></div><div class="chart-bar-label">April</div></div>
-        <div class="chart-bar-group"><div class="chart-bar" style="height:85px"></div><div class="chart-bar-label">Mei</div></div>
-        <div class="chart-bar-group"><div class="chart-bar" style="height:70px"></div><div class="chart-bar-label">Juni</div></div>
-        <div class="chart-bar-group"><div class="chart-bar" style="height:110px"></div><div class="chart-bar-label">Juli</div></div>
-        <div class="chart-bar-group"><div class="chart-bar" style="height:90px"></div><div class="chart-bar-label">Agustus</div></div>
-        <div class="chart-bar-group"><div class="chart-bar" style="height:140px"></div><div class="chart-bar-label">September</div></div>
-    </div>
 
-    {{-- Tabel Rekapitulasi sesuai LAPORAN.png --}}
-    <table class="report-table" style="margin-top:24px">
-        <thead>
-            <tr>
-                <th>BULAN</th>
-                <th>PENDAPATAN</th>
-                <th>TRANSAKSI</th>
-                <th>PERTUMBUHAN</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td>April</td>
-                <td>Rp28.400.000</td>
-                <td>21 transaksi</td>
-                <td><span class="badge-growth" style="background:#f2f4f7;color:#475467">0%</span></td>
-            </tr>
-            <tr>
-                <td>Mei</td>
-                <td>Rp29.100.000</td>
-                <td>22 transaksi</td>
-                <td><span class="badge-growth positive">+2,5%</span></td>
-            </tr>
-            <tr>
-                <td>Juni</td>
-                <td>Rp27.800.000</td>
-                <td>20 transaksi</td>
-                <td><span class="badge-growth negative">-4,5%</span></td>
-            </tr>
-            <tr>
-                <td>Juli</td>
-                <td>Rp30.500.000</td>
-                <td>23 transaksi</td>
-                <td><span class="badge-growth positive">+9,7%</span></td>
-            </tr>
-            <tr>
-                <td>Agustus</td>
-                <td>Rp28.700.000</td>
-                <td>21 transaksi</td>
-                <td><span class="badge-growth negative">-5,9%</span></td>
-            </tr>
-            <tr>
-                <td>September</td>
-                <td>Rp32.400.000</td>
-                <td>24 transaksi</td>
-                <td><span class="badge-growth positive">+12,8%</span></td>
-            </tr>
-        </tbody>
-    </table>
+        <div class="chart-placeholder" id="gk-al-chart" style="height:220px;padding:24px 0">
+            <div style="width:100%;text-align:center;color:#667085;font-size:13px">Memuat grafik...</div>
+        </div>
+
+        <table class="report-table" style="margin-top:24px">
+            <thead>
+                <tr>
+                    <th>BULAN</th>
+                    <th>PENDAPATAN</th>
+                    <th>TRANSAKSI</th>
+                    <th>PERTUMBUHAN</th>
+                </tr>
+            </thead>
+            <tbody id="gk-al-tbody">
+                <tr><td colspan="4" style="text-align:center;padding:24px;color:#667085">Memuat laporan...</td></tr>
+            </tbody>
+        </table>
+    </div>
 </div>
 @endsection
+
+@push('js')
+<script>
+(function () {
+    GK.onPage('#gk-admin-laporan', function () {
+        var curYear = String(new Date().getFullYear());
+        var curType = '';
+
+        async function loadStats() {
+            var res = await GK.api('/reports/statistics');
+            if (!res.ok || !res.data) return;
+            var s = res.data;
+            document.getElementById('gk-al-rev').textContent = GK.rupiah(s.this_month_revenue || 0);
+            document.getElementById('gk-al-pay').textContent = s.successful_payments || 0;
+            document.getElementById('gk-al-rate').textContent = (s.payment_success_rate || 0) + '% success rate';
+            document.getElementById('gk-al-occ').textContent = (s.occupancy_rate || 0) + '%';
+            document.getElementById('gk-al-units').textContent = (s.occupied_units || 0) + ' / ' + (s.total_units || 0) + ' unit terisi';
+        }
+
+        async function loadSummary() {
+            var q = new URLSearchParams({ year: curYear });
+            if (curType) q.set('type', curType);
+            var res = await GK.api('/reports/annual-summary?' + q.toString());
+            var rows = (res.ok && res.data) ? (res.data.data || res.data || []) : [];
+
+            var chartEl = document.getElementById('gk-al-chart');
+            var tbody = document.getElementById('gk-al-tbody');
+
+            if (!Array.isArray(rows) || !rows.length) {
+                chartEl.innerHTML = '<div style="width:100%;text-align:center;color:#667085;font-size:13px">Tidak ada data.</div>';
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:24px;color:#667085">Tidak ada data.</td></tr>';
+                return;
+            }
+
+            var maxRev = Math.max.apply(null, rows.map(function (m) { return Number(m.revenue || 0); }).concat([1]));
+            chartEl.innerHTML = rows.map(function (m) {
+                var h = Math.max(8, Math.round((Number(m.revenue || 0) / maxRev) * 165));
+                return '<div class="chart-bar-group" title="' + GK.esc(m.month_name + ': ' + GK.rupiah(m.revenue)) + '">' +
+                    '<div class="chart-bar" style="height:' + h + 'px"></div>' +
+                    '<div class="chart-bar-label">' + GK.esc((m.month_name || '').slice(0, 3)) + '</div>' +
+                '</div>';
+            }).join('');
+
+            tbody.innerHTML = rows.map(function (m) {
+                var g = m.growth;
+                var gHtml = '<span class="badge-growth" style="background:#f2f4f7;color:#475467">-</span>';
+                if (g !== '-' && g !== null && g !== undefined) {
+                    var num = Number(g);
+                    if (num > 0) gHtml = '<span class="badge-growth positive">+' + GK.esc(GK.rupiah(num)) + '</span>';
+                    else if (num < 0) gHtml = '<span class="badge-growth negative">-' + GK.esc(GK.rupiah(Math.abs(num))) + '</span>';
+                    else gHtml = '<span class="badge-growth" style="background:#f2f4f7;color:#475467">Rp0</span>';
+                }
+                return '<tr>' +
+                    '<td>' + GK.esc(m.month_name) + '</td>' +
+                    '<td>' + GK.esc(GK.rupiah(m.revenue)) + '</td>' +
+                    '<td>' + (m.successful_payments || 0) + ' transaksi</td>' +
+                    '<td>' + gHtml + '</td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        document.querySelectorAll('#dropdown-lap-tipe .custom-dropdown-menu button').forEach(function (b) {
+            b.addEventListener('click', function () {
+                selectDropdown('dropdown-lap-tipe', 'label-lap-tipe', b.textContent, function () {
+                    curType = b.dataset.val || '';
+                    loadSummary();
+                });
+            });
+        });
+
+        document.querySelectorAll('#dropdown-lap-tahun .custom-dropdown-menu button').forEach(function (b) {
+            b.addEventListener('click', function () {
+                selectDropdown('dropdown-lap-tahun', 'label-lap-tahun', b.textContent, function () {
+                    curYear = b.dataset.val || curYear;
+                    loadSummary();
+                });
+            });
+        });
+
+        document.getElementById('gk-al-export').addEventListener('click', function () {
+            var q = new URLSearchParams({ year: curYear });
+            if (curType) q.set('type', curType);
+            GK.download('/reports/export/csv?' + q.toString(), 'laporan-keuangan-' + curYear + '.csv');
+        });
+
+        loadStats();
+        loadSummary();
+    });
+})();
+</script>
+@endpush

@@ -48,6 +48,14 @@ class PropertyReviewController extends Controller
 
     public function store(StorePropertyReviewRequest $request): JsonResponse
     {
+        $alreadyReviewed = PropertyReview::where('user_id', $request->user()->id)
+            ->where('property_id', $request->property_id)
+            ->exists();
+
+        if ($alreadyReviewed) {
+            return ApiResponse::error('Anda sudah memberikan ulasan untuk properti ini.', null, 400);
+        }
+
         $review = PropertyReview::create([
             'user_id' => $request->user()->id,
             'property_id' => $request->property_id,
@@ -81,7 +89,7 @@ class PropertyReviewController extends Controller
     public function update(UpdatePropertyReviewRequest $request, PropertyReview $propertyReview): JsonResponse
     {
         if ($request->user()->id !== $propertyReview->user_id) {
-            return ApiResponse::error('Anda tidak berhak mengubah ulasan ini.', 403);
+            return ApiResponse::error('Anda tidak berhak mengubah ulasan ini.', null, 403);
         }
 
         $propertyReview->update($request->validated());
@@ -96,7 +104,7 @@ class PropertyReviewController extends Controller
     {
         $user = $request->user();
         if ($user->role !== \App\Enums\Role::ADMIN && $user->id !== $propertyReview->user_id) {
-            return ApiResponse::error('Anda tidak berhak menghapus ulasan ini.', 403);
+            return ApiResponse::error('Anda tidak berhak menghapus ulasan ini.', null, 403);
         }
 
         $propertyReview->delete();

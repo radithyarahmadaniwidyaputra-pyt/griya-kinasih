@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 // AUTHENTICATION
 Route::prefix('auth')->group(function () {
     Route::post('/google', [AuthController::class, 'googleLogin']);
+    Route::post('/login', [AuthController::class, 'login']);
 });
 
 // WEBHOOKS
@@ -48,6 +49,9 @@ Route::middleware('auth:sanctum')->group(function () {
     // USER
     Route::get('/profile', [UserController::class, 'show']);
     Route::patch('/profile', [UserController::class, 'update']);
+
+    // SYSTEM NOTIFICATIONS (Static route before admin {system_notification} wildcard)
+    Route::patch('/system-notifications/read-all', [SystemNotificationController::class, 'markAllAsRead']);
 
     // ADMIN ONLY ROUTES
     Route::middleware('role:admin')->group(function () {
@@ -126,6 +130,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/payments', [PaymentController::class, 'index']);
     Route::post('/payments', [PaymentController::class, 'store']);
     Route::get('/payments/{payment}', [PaymentController::class, 'show']);
+    Route::post('/payments/{payment}/sync', [PaymentController::class, 'sync']);
+    Route::post('/payments/{payment}/simulate', [PaymentController::class, 'simulate']);
     Route::get('/payments/{payment}/invoice', [PaymentController::class, 'invoice']);
 
     // PROPERTY REVIEWS (USER ACTIONS)
@@ -138,5 +144,4 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/system-notifications', [SystemNotificationController::class, 'index']);
     Route::get('/system-notifications/{system_notification}', [SystemNotificationController::class, 'show']);
     Route::patch('/system-notifications/{system_notification}/read', [SystemNotificationController::class, 'markAsRead']);
-    Route::patch('/system-notifications/read-all', [SystemNotificationController::class, 'markAllAsRead']);
 });

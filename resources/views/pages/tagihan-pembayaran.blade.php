@@ -7,131 +7,202 @@
         <a href="{{ route('sewaan') }}">Sewaan Saya</a><span>/</span>
         <span>Tagihan</span>
     </div>
-    <h1>Pembayaran</h1>
-    <p>Selesaikan tagihan Oktober 2026 · INV-202610-005.</p>
+    <h1>Pembayaran Tagihan</h1>
+    <p id="gk-tp-subtitle">Selesaikan tagihan {{ $id }}.</p>
 @endsection
 
 @section('content')
-<section style="max-width:1220px;margin:0 auto;padding:30px 20px 64px">
-
-    {{-- Step indicator --}}
+<section id="gk-page-tagihan-bayar" data-bill-id="{{ $id }}" style="max-width:1220px;margin:0 auto;padding:30px 20px 64px">
     <div class="booking-steps" style="margin-bottom:28px">
-        <div class="step-item">
-            <span class="step-circle inactive">1</span>
-            <span class="step-label" style="color:#667085">Sewaan Saya</span>
-        </div>
-        <div class="step-item">
-            <span class="step-circle inactive">2</span>
-            <span class="step-label" style="color:#667085">Detail Tagihan</span>
-        </div>
-        <div class="step-item">
-            <span class="step-circle active">3</span>
-            <span class="step-label" style="color:#1f653e;font-weight:700">Pembayaran</span>
-        </div>
+        <div class="step-item"><span class="step-circle inactive">1</span><span class="step-label" style="color:#667085">Sewaan Saya</span></div>
+        <div class="step-item"><span class="step-circle inactive">2</span><span class="step-label" style="color:#667085">Detail Tagihan</span></div>
+        <div class="step-item"><span class="step-circle active">3</span><span class="step-label" style="color:#1f653e;font-weight:700">Pembayaran</span></div>
     </div>
 
     <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
-
-        {{-- LEFT --}}
         <div style="flex:1 1 520px;min-width:0;display:flex;flex-direction:column;gap:18px">
-
-            {{-- Tagihan info --}}
-            <div class="detail-card" style="padding:22px 22px">
+            <div class="detail-card" style="padding:22px">
                 <div style="font-size:16px;font-weight:600;color:#182230">Tagihan telah diterbitkan</div>
-                <div style="margin-top:12px">
-                    <span class="badge badge-lg badge-pending">Menunggu Pembayaran</span>
-                </div>
-                <div style="font-size:13px;color:#475467;margin-top:12px;line-height:1.6">Selesaikan pembayaran tagihan Oktober 2026 untuk sewaan aktif Kos Tipe A.</div>
+                <div style="margin-top:12px"><span id="gk-tp-badge" class="badge badge-lg badge-pending">Menunggu Pembayaran</span></div>
                 <div style="margin-top:14px">
-                    <div class="detail-row" style="border-bottom:none"><span>Nomor tagihan</span><strong>INV-202610-005</strong></div>
+                    <div class="detail-row"><span>Nomor tagihan</span><strong id="gk-tp-id">{{ $id }}</strong></div>
+                    <div class="detail-row" style="border-bottom:none"><span>Periode sewa</span><strong id="gk-tp-period">-</strong></div>
                 </div>
                 <div class="info-box info-box-green" style="margin-top:14px">
                     <h4>Tanggal jatuh tempo</h4>
-                    <p>1 Oktober 2026<br>Tagihan diterbitkan 25 September 2026. Pembayaran diproses untuk satu tagihan ini.</p>
+                    <p id="gk-tp-due">Memuat tanggal jatuh tempo...</p>
                 </div>
             </div>
 
-            {{-- Metode Pembayaran --}}
-            <div class="detail-card" style="padding:22px 22px">
-                <div style="font-size:16px;font-weight:600;color:#182230">Metode Pembayaran</div>
-                <div style="font-size:13px;color:#475467;margin-top:10px">Pilih metode pembayaran yang Anda inginkan.</div>
-                <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">
-
-                    <div class="payment-method" onclick="selectPayment(this)">
-                        <span style="display:flex;color:#1f653e">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
-                        </span>
-                        <div style="flex:1;min-width:0">
-                            <div style="font-size:14px;font-weight:600;color:#182230">QRIS</div>
-                            <div style="font-size:11px;color:#475467;margin-top:4px">Bayar dengan aplikasi yang mendukung QRIS.</div>
-                        </div>
+            <div class="detail-card" style="padding:22px">
+                <div style="font-size:16px;font-weight:600;color:#182230">Metode Pembayaran (Midtrans)</div>
+                <div style="font-size:13px;color:#475467;margin-top:10px">Pilih preferensi metode pembayaran lalu klik Bayar Sekarang.</div>
+                <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px" id="gk-tp-methods">
+                    <div class="payment-method selected" data-pref="qris">
+                        <span style="display:flex;color:#1f653e"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/></svg></span>
+                        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#182230">QRIS</div><div style="font-size:11px;color:#475467;margin-top:4px">Scan QR melalui aplikasi pembayaran Anda.</div></div>
                         <span class="payment-radio"></span>
                     </div>
-
-                    <div class="payment-method" onclick="selectPayment(this)">
-                        <span style="display:flex;color:#1f653e">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
-                        </span>
-                        <div style="flex:1;min-width:0">
-                            <div style="font-size:14px;font-weight:600;color:#182230">Virtual Account</div>
-                            <div style="font-size:11px;color:#475467;margin-top:4px">Transfer melalui virtual account bank.</div>
-                        </div>
+                    <div class="payment-method" data-pref="bank_transfer">
+                        <span style="display:flex;color:#1f653e"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span>
+                        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#182230">Virtual Account</div><div style="font-size:11px;color:#475467;margin-top:4px">Transfer melalui virtual account bank.</div></div>
                         <span class="payment-radio"></span>
                     </div>
-
-                    <div class="payment-method" onclick="selectPayment(this)">
-                        <span style="display:flex;color:#1f653e">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
-                        </span>
-                        <div style="flex:1;min-width:0">
-                            <div style="font-size:14px;font-weight:600;color:#182230">E-Wallet</div>
-                            <div style="font-size:11px;color:#475467;margin-top:4px">Bayar menggunakan dompet digital.</div>
-                        </div>
+                    <div class="payment-method" data-pref="ewallet">
+                        <span style="display:flex;color:#1f653e"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span>
+                        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#182230">E-Wallet</div><div style="font-size:11px;color:#475467;margin-top:4px">GoPay, OVO, Dana, ShopeePay.</div></div>
                         <span class="payment-radio"></span>
                     </div>
-
                 </div>
 
-                <a href="{{ route('tagihan-berhasil', $id) }}" class="btn-primary btn-full btn-lg" style="text-decoration:none;display:flex;justify-content:center;margin-top:18px">Bayar Sekarang</a>
-                <a href="{{ route('tagihan-gagal', $id) }}" class="btn-outline btn-full" style="text-decoration:none;display:flex;justify-content:center;margin-top:10px">Batalkan Pembayaran</a>
-            </div>
-
-        </div>
-
-        {{-- RIGHT --}}
-        <div style="flex:0 1 310px;min-width:260px">
-            <div class="detail-card" style="padding:20px 22px">
-                <div style="font-size:15px;font-weight:600;color:#182230;margin-bottom:14px">Ringkasan Tagihan</div>
-                <div style="height:140px;border-radius:10px;background:#e8eeea"></div>
-                <div style="font-size:15px;font-weight:600;color:#182230;margin-top:12px">Kos Tipe A</div>
-                <div style="font-size:11px;color:#667085;margin-top:4px">Kos · Brebes, Jawa Tengah</div>
-                <div style="font-size:15px;font-weight:700;color:#1f653e;margin-top:6px">Rp1.200.000 / bulan</div>
-                <div class="card-facilities" style="margin-top:8px">
-                    <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4 8 6"/><path d="M17 19v2"/><path d="M2 12h20"/><path d="M7 19v2"/><path d="M9 5 7.621 3.621A2.121 2.121 0 0 0 4 5v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>Kamar mandi</span>
-                    <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>Wi-Fi</span>
-                    <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg>AC</span>
+                <div style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap">
+                    <button type="button" id="gk-tp-pay-btn" class="btn-primary btn-lg" style="flex:1 1 200px;justify-content:center">Bayar Sekarang</button>
+                    <a href="{{ route('detail-tagihan', $id) }}" class="btn-outline btn-lg" style="text-decoration:none;flex:1 1 140px;justify-content:center;display:inline-flex;align-items:center">Kembali</a>
                 </div>
-                <div style="margin-top:16px">
-                    <div class="detail-row"><span>Periode tagihan</span><strong>1–31 Oktober 2026</strong></div>
-                    <div class="detail-row"><span>Durasi sewa</span><strong>1 bulan</strong></div>
-                    <div class="detail-row"><span>Harga sewa</span><strong>Rp1.200.000 / bulan</strong></div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:10px;margin-top:4px;font-size:12px">
-                        <span style="color:#475467">Total pembayaran</span>
-                        <strong style="font-size:17px;font-weight:700;color:#1f653e">Rp1.200.000</strong>
+
+                <div id="gk-tp-sim-box" style="display:none;margin-top:18px;padding:16px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1">
+                    <div style="font-size:14px;font-weight:600;color:#0f172a">Simulasi Midtrans Sandbox (Mode Lokal)</div>
+                    <p style="font-size:12px;color:#475467;margin-top:4px"><code>MIDTRANS_SERVER_KEY</code> belum diisi di <code>.env</code>. Pilih simulasi hasil pembayaran:</p>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+                        <button type="button" data-outcome="success" class="btn-primary gk-tp-sim-btn" style="height:38px;padding:0 14px">Simulasikan Berhasil</button>
+                        <button type="button" data-outcome="failed" class="btn-outline gk-tp-sim-btn" style="height:38px;padding:0 14px;color:#b42318;border-color:#fecaca">Simulasikan Gagal</button>
+                        <button type="button" data-outcome="expired" class="btn-outline gk-tp-sim-btn" style="height:38px;padding:0 14px">Simulasikan Kedaluwarsa</button>
                     </div>
                 </div>
             </div>
         </div>
 
+        <div style="flex:1 1 320px;min-width:0">
+            <div class="detail-card" style="padding:22px">
+                <div style="font-size:16px;font-weight:600;color:#182230">Ringkasan Tagihan</div>
+                <div style="margin-top:14px">
+                    <div class="detail-row"><span>Properti</span><strong id="gk-tp-prop">-</strong></div>
+                    <div class="detail-row"><span>Periode</span><strong id="gk-tp-side-period">-</strong></div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;min-height:52px;font-size:13px">
+                        <span style="color:#475467">Total Bayar</span>
+                        <strong id="gk-tp-total" class="text-kos" style="font-size:18px;font-weight:700">-</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </section>
 @endsection
 
 @push('scripts')
 <script>
-function selectPayment(el) {
-    document.querySelectorAll('.payment-method').forEach(m => m.classList.remove('selected'));
-    el.classList.add('selected');
-}
+(function () {
+    GK.onPage('#gk-page-tagihan-bayar', async function (page) {
+        var billId = page.dataset.billId;
+        if (!GK.getToken()) {
+            window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname);
+            return;
+        }
+
+        var [bRes, setRes] = await Promise.all([
+            GK.api('/bills/' + encodeURIComponent(billId)),
+            GK.api('/settings?group=payment', { clearOn401: false })
+        ]);
+
+        if (!bRes.ok || !bRes.data) {
+            GK.toast(GK.firstError(bRes), 'error');
+            window.location.href = '/sewaan';
+            return;
+        }
+        var b = bRes.data;
+        if (b.status === 'lunas') {
+            window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil';
+            return;
+        }
+
+        var r = b.rental || {};
+        var p = r.property || {};
+        var bm = GK.billStatusMeta(b.status);
+        document.getElementById('gk-tp-badge').textContent = bm.label;
+        document.getElementById('gk-tp-subtitle').textContent = 'Tagihan ' + b.id + ' · ' + (p.name || 'Griya Kinasih');
+        document.getElementById('gk-tp-period').textContent = GK.shortDate(b.period_start) + ' - ' + GK.shortDate(b.period_end);
+        document.getElementById('gk-tp-side-period').textContent = GK.shortDate(b.period_start) + ' - ' + GK.shortDate(b.period_end);
+        document.getElementById('gk-tp-due').textContent = 'Jatuh tempo pada ' + GK.date(b.due_date) + '.';
+        document.getElementById('gk-tp-prop').textContent = p.name || '-';
+        document.getElementById('gk-tp-total').textContent = GK.rupiah(b.amount);
+
+        var payPref = 'qris';
+        document.querySelectorAll('#gk-tp-methods .payment-method').forEach(function (el) {
+            el.addEventListener('click', function () {
+                document.querySelectorAll('#gk-tp-methods .payment-method').forEach(function (m) { m.classList.remove('selected'); });
+                this.classList.add('selected');
+                payPref = this.dataset.pref || 'qris';
+            });
+        });
+
+        var payBtn = document.getElementById('gk-tp-pay-btn');
+        var activePaymentId = null;
+        var paySettings = (setRes.ok && setRes.data && setRes.data.dictionary) ? setRes.data.dictionary : {};
+
+        payBtn.addEventListener('click', async function () {
+            payBtn.disabled = true;
+            payBtn.textContent = 'Membuat Transaksi...';
+            var pRes = await GK.api('/payments', {
+                method: 'POST',
+                body: { bill_id: b.id, payment_preference: payPref }
+            });
+            payBtn.disabled = false;
+            payBtn.textContent = 'Bayar Sekarang';
+
+            if (!pRes.ok || !pRes.data) {
+                GK.toast(GK.firstError(pRes), 'error');
+                return;
+            }
+            var payment = pRes.data;
+            activePaymentId = payment.id;
+
+            if (payment.is_simulated || !payment.snap_token) {
+                document.getElementById('gk-tp-sim-box').style.display = 'block';
+                GK.toast('Mode Simulasi Lokal aktif. Pilih hasil transaksi.', 'info');
+                return;
+            }
+
+            try {
+                await GK.loadMidtransSnap(paySettings.midtrans_client_key, paySettings.midtrans_snap_url);
+                window.snap.pay(payment.snap_token, {
+                    onSuccess: async function () {
+                        await GK.api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
+                        window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(payment.id);
+                    },
+                    onPending: async function () {
+                        await GK.api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
+                        window.location.href = '/tagihan/' + encodeURIComponent(b.id);
+                    },
+                    onError: async function () {
+                        await GK.api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
+                        window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/gagal?payment_id=' + encodeURIComponent(payment.id);
+                    }
+                });
+            } catch (err) {
+                if (payment.redirect_url) window.open(payment.redirect_url, '_blank');
+                else GK.toast('Gagal membuka Midtrans Snap.', 'error');
+            }
+        });
+
+        document.querySelectorAll('.gk-tp-sim-btn').forEach(function (sb) {
+            sb.addEventListener('click', async function () {
+                if (!activePaymentId) return;
+                var outcome = this.dataset.outcome;
+                this.disabled = true;
+                var sRes = await GK.api('/payments/' + encodeURIComponent(activePaymentId) + '/simulate', {
+                    method: 'POST',
+                    body: { outcome: outcome, payment_type: payPref }
+                });
+                this.disabled = false;
+                if (!sRes.ok) { GK.toast(GK.firstError(sRes), 'error'); return; }
+                if (outcome === 'success') {
+                    window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(activePaymentId);
+                } else {
+                    window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/gagal?payment_id=' + encodeURIComponent(activePaymentId);
+                }
+            });
+        });
+    });
+})();
 </script>
 @endpush

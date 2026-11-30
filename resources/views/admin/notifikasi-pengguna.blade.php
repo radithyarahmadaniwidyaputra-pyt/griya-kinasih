@@ -85,7 +85,7 @@
 </div>
 
 {{-- Modal Pratinjau Email --}}
-<div class="modal-overlay" id="modal-pratinjau" style="display:none" onclick="if(event.target===this)closeModal('modal-pratinjau')">
+<div class="modal-overlay" id="modal-pratinjau" onclick="if(event.target===this)closeModal('modal-pratinjau')">
     <div onclick="event.stopPropagation()" style="width:100%;max-width:580px;background:#f9fafb;border-radius:16px;box-shadow:0 20px 50px rgba(16,24,40,.2);overflow:hidden">
         {{-- Email preview card --}}
         <div style="background:#fff;margin:20px;border-radius:12px;border:1px solid #eceef2;padding:28px 30px">

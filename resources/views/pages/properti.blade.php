@@ -7,83 +7,135 @@
 @endsection
 
 @section('content')
-<section style="max-width:1220px;margin:0 auto;padding:30px 20px 30px;min-height:600px">
+<section data-page="properti" style="max-width:1220px;margin:0 auto;padding:30px 20px 60px;min-height:600px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
-        <div class="filter-tabs">
-            <button class="filter-tab active" onclick="filterProperty('semua', this)">Semua</button>
-            <button class="filter-tab" onclick="filterProperty('kos', this)">Kos</button>
-            <button class="filter-tab" onclick="filterProperty('ruko', this)">Ruko</button>
+        <div class="filter-tabs" id="gk-prop-tabs">
+            <button type="button" class="filter-tab active" data-type="">Semua</button>
+            <button type="button" class="filter-tab" data-type="kos">Kos</button>
+            <button type="button" class="filter-tab" data-type="ruko">Ruko</button>
         </div>
-        <div class="custom-dd">
-            <button class="custom-dd-trigger" type="button">
-                <span>Urutkan: Termurah</span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
-            </button>
-            <div class="custom-dd-menu">
-                <button type="button" class="selected" data-value="murah">Urutkan: Termurah</button>
-                <button type="button" data-value="mahal">Urutkan: Termahal</button>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <input type="text" id="gk-prop-search" class="form-input" placeholder="Cari nama atau alamat..." style="height:40px;width:220px;font-size:13px">
+            <div class="custom-dd" id="gk-prop-sort-dd">
+                <button class="custom-dd-trigger" type="button">
+                    <span id="gk-prop-sort-label">Urutkan: Terbaru</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+                </button>
+                <div class="custom-dd-menu">
+                    <button type="button" class="selected" data-value="">Urutkan: Terbaru</button>
+                    <button type="button" data-value="asc">Urutkan: Termurah</button>
+                    <button type="button" data-value="desc">Urutkan: Termahal</button>
+                </div>
             </div>
         </div>
     </div>
     <div class="property-grid" style="margin-top:27px" id="property-list">
-        <div class="property-item" data-type="kos" data-price="1200000">
-            @include('partials.property-card', ['property' => ['name' => 'Kos Tipe A', 'type' => 'kos', 'price' => 'Rp1.200.000 / bulan', 'slug' => 'kos-tipe-a', 'available' => true]])
-        </div>
-        <div class="property-item" data-type="kos" data-price="1500000">
-            @include('partials.property-card', ['property' => ['name' => 'Kos Tipe B', 'type' => 'kos', 'price' => 'Rp1.500.000 / bulan', 'slug' => 'kos-tipe-b', 'available' => true]])
-        </div>
-        <div class="property-item" data-type="ruko" data-price="35000000">
-            @include('partials.property-card', ['property' => ['name' => 'Ruko A', 'type' => 'ruko', 'price' => 'Rp35.000.000 / tahun', 'slug' => 'ruko-a', 'available' => true]])
-        </div>
-        <div class="property-item" data-type="ruko" data-price="40000000">
-            @include('partials.property-card', ['property' => ['name' => 'Ruko B', 'type' => 'ruko', 'price' => 'Rp40.000.000 / tahun', 'slug' => 'ruko-b', 'available' => false]])
-        </div>
+        <div style="grid-column:1/-1;text-align:center;padding:48px 20px;color:#667085;font-size:14px">Memuat daftar properti...</div>
     </div>
+    <div id="gk-prop-pagination" style="display:flex;justify-content:center;gap:8px;margin-top:28px"></div>
 </section>
 @endsection
 
 @push('scripts')
 <script>
-let currentFilter = 'semua';
+(function () {
+    GK.onPage('[data-page="properti"]', function () {
+        var state = { type: '', sort_price: '', search: '', page: 1 };
+        var listEl = document.getElementById('property-list');
+        var pagEl = document.getElementById('gk-prop-pagination');
+        var searchEl = document.getElementById('gk-prop-search');
+        var dd = document.getElementById('gk-prop-sort-dd');
+        var searchTimer = null;
 
-function filterProperty(type, btn) {
-    currentFilter = type;
-    document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
-    btn.classList.add('active');
-    document.querySelectorAll('.property-item').forEach(item => {
-        item.style.display = (type === 'semua' || item.dataset.type === type) ? '' : 'none';
-    });
-}
+        async function loadProperties() {
+            listEl.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px 20px;color:#667085;font-size:14px">Memuat daftar properti...</div>';
+            var q = new URLSearchParams({ per_page: '12', page: String(state.page) });
+            if (state.type) q.set('type', state.type);
+            if (state.sort_price) q.set('sort_price', state.sort_price);
+            if (state.search) q.set('search', state.search);
 
-function sortProperty(order) {
-    const list = document.getElementById('property-list');
-    const items = Array.from(list.querySelectorAll('.property-item'));
-    items.sort((a, b) => {
-        const pa = parseInt(a.dataset.price || '0', 10);
-        const pb = parseInt(b.dataset.price || '0', 10);
-        return order === 'mahal' ? (pb - pa) : (pa - pb);
-    });
-    items.forEach(it => list.appendChild(it));
-}
+            var res = await GK.api('/properties?' + q.toString(), { clearOn401: false });
+            if (!res.ok) {
+                listEl.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px 20px;color:#b42318;font-size:14px">' + GK.esc(GK.firstError(res)) + '</div>';
+                return;
+            }
+            var items = (res.data && res.data.data) ? res.data.data : [];
+            var meta = (res.data && res.data.meta) ? res.data.meta : null;
 
-document.querySelectorAll('.custom-dd-trigger').forEach(btn => {
-    btn.addEventListener('click', e => {
-        e.stopPropagation();
-        const dd = btn.closest('.custom-dd');
-        document.querySelectorAll('.custom-dd.open').forEach(d => { if(d!==dd) d.classList.remove('open'); });
-        dd.classList.toggle('open');
+            if (!items.length) {
+                listEl.innerHTML = '<div style="grid-column:1/-1;background:#fff;border:1px solid #eceef2;border-radius:12px;padding:48px 24px;text-align:center;color:#667085;font-size:14px">Belum ada properti yang sesuai dengan filter.</div>';
+                pagEl.innerHTML = '';
+                return;
+            }
+            listEl.innerHTML = items.map(GK.propertyCardHtml).join('');
+
+            if (meta && meta.last_page > 1) {
+                var html = '';
+                for (var i = 1; i <= meta.last_page; i++) {
+                    var active = i === meta.current_page;
+                    html += '<button type="button" data-page-num="' + i + '" class="' + (active ? 'btn-primary' : 'btn-outline') + '" style="height:36px;padding:0 14px;font-size:13px">' + i + '</button>';
+                }
+                pagEl.innerHTML = html;
+                pagEl.querySelectorAll('button').forEach(function (b) {
+                    b.addEventListener('click', function () {
+                        state.page = Number(b.dataset.pageNum);
+                        loadProperties();
+                    });
+                });
+            } else {
+                pagEl.innerHTML = '';
+            }
+        }
+
+        document.querySelectorAll('#gk-prop-tabs .filter-tab').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('#gk-prop-tabs .filter-tab').forEach(function (t) { t.classList.remove('active'); });
+                btn.classList.add('active');
+                state.type = btn.dataset.type || '';
+                state.page = 1;
+                loadProperties();
+            });
+        });
+
+        if (searchEl) {
+            searchEl.addEventListener('input', function () {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(function () {
+                    state.search = searchEl.value.trim();
+                    state.page = 1;
+                    loadProperties();
+                }, 300);
+            });
+        }
+
+        if (dd) {
+            var trigger = dd.querySelector('.custom-dd-trigger');
+            trigger.addEventListener('click', function (e) {
+                e.stopPropagation();
+                dd.classList.toggle('open');
+            });
+            dd.querySelectorAll('.custom-dd-menu button').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.getElementById('gk-prop-sort-label').textContent = btn.textContent;
+                    dd.querySelectorAll('.custom-dd-menu button').forEach(function (b) { b.classList.remove('selected'); });
+                    btn.classList.add('selected');
+                    dd.classList.remove('open');
+                    state.sort_price = btn.dataset.value || '';
+                    state.page = 1;
+                    loadProperties();
+                });
+            });
+        }
+
+        loadProperties();
     });
-});
-document.querySelectorAll('.custom-dd-menu button').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const dd = btn.closest('.custom-dd');
-        dd.querySelector('.custom-dd-trigger span').textContent = btn.textContent;
-        dd.querySelectorAll('button').forEach(b => b.classList.remove('selected'));
-        btn.classList.add('selected');
-        dd.classList.remove('open');
-        if(btn.dataset.value) sortProperty(btn.dataset.value);
-    });
-});
-document.addEventListener('click', () => document.querySelectorAll('.custom-dd.open').forEach(d => d.classList.remove('open')));
+
+    if (!window._gkPropDdDocListener) {
+        window._gkPropDdDocListener = true;
+        document.addEventListener('click', function () {
+            document.querySelectorAll('.custom-dd.open').forEach(function (d) { d.classList.remove('open'); });
+        });
+    }
+})();
 </script>
 @endpush

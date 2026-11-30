@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\NotificationType;
+use App\Enums\PropertyDuration;
+use App\Enums\PropertyStatus;
 use App\Enums\WaitingListStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\WaitingList\StoreWaitingListRequest;
 use App\Http\Requests\WaitingList\UpdateWaitingListRequest;
 use App\Http\Resources\Api\WaitingListResource;
+use App\Models\SystemNotification;
 use App\Models\WaitingList;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,9 +61,18 @@ class WaitingListController extends Controller
     public function store(StoreWaitingListRequest $request): JsonResponse
     {
         $property = \App\Models\Property::findOrFail($request->property_id);
-        
+
         if ($property->occupied_unit < $property->unit) {
-            return ApiResponse::error('Properti ini masih tersedia, Anda bisa langsung menyewanya tanpa perlu masuk antrean.', 400);
+            return ApiResponse::error('Properti ini masih tersedia, Anda bisa langsung menyewanya tanpa perlu masuk antrean.', null, 400);
+        }
+
+        $alreadyWaiting = WaitingList::where('user_id', $request->user()->id)
+            ->where('property_id', $request->property_id)
+            ->whereIn('status', [WaitingListStatus::WAITING, WaitingListStatus::OFFERED])
+            ->exists();
+
+        if ($alreadyWaiting) {
+            return ApiResponse::error('Anda sudah terdaftar di waiting list untuk properti ini.', null, 400);
         }
 
         $waitingList = WaitingList::create([
@@ -85,8 +98,8 @@ class WaitingListController extends Controller
 
     public function show(Request $request, WaitingList $waitingList): JsonResponse
     {
-        if ($request->user()->role !== \App\Enums\Role::ADMIN && $waitingList->user_id !== $request->user()->id) {
-            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+        if ($request->user()->role !== Role::ADMIN && $waitingList->user_id !== $request->user()->id) {
+            return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
         return ApiResponse::success(
@@ -107,8 +120,12 @@ class WaitingListController extends Controller
 
     public function cancel(Request $request, WaitingList $waitingList): JsonResponse
     {
-        if ($request->user()->id !== $waitingList->user_id) {
-            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+        if ($request->user()->role !== Role::ADMIN && $request->user()->id !== $waitingList->user_id) {
+            return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
+        }
+
+        if (!in_array($waitingList->status, [WaitingListStatus::WAITING, WaitingListStatus::OFFERED], true)) {
+            return ApiResponse::error('Daftar tunggu ini sudah tidak dapat dibatalkan.', null, 400);
         }
 
         $wasOffered = $waitingList->status === WaitingListStatus::OFFERED;
@@ -118,7 +135,7 @@ class WaitingListController extends Controller
         ]);
 
         if ($wasOffered) {
-            $nextInLine = \App\Models\WaitingList::with('user')
+            $nextInLine = WaitingList::with('user')
                 ->where('property_id', $waitingList->property_id)
                 ->where('status', WaitingListStatus::WAITING)
                 ->oldest()
@@ -147,15 +164,15 @@ class WaitingListController extends Controller
     public function confirm(Request $request, WaitingList $waitingList): JsonResponse
     {
         if ($request->user()->id !== $waitingList->user_id) {
-            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+            return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
         if ($waitingList->status !== WaitingListStatus::OFFERED) {
-            return ApiResponse::error('Status daftar tunggu tidak valid untuk dikonfirmasi.', 400);
+            return ApiResponse::error('Status daftar tunggu tidak valid untuk dikonfirmasi.', null, 400);
         }
 
-        if ($waitingList->confirmation_deadline_at < \Carbon\Carbon::now()) {
-            return ApiResponse::error('Batas waktu konfirmasi telah habis.', 400);
+        if ($waitingList->confirmation_deadline_at < Carbon::now()) {
+            return ApiResponse::error('Batas waktu konfirmasi telah habis.', null, 400);
         }
 
         $request->validate([
@@ -165,13 +182,13 @@ class WaitingListController extends Controller
         $property = $waitingList->property;
 
         if ($property->occupied_unit >= $property->unit) {
-            return ApiResponse::error('Maaf, properti sudah diambil orang lain atau penuh kembali.', 400);
+            return ApiResponse::error('Maaf, properti sudah diambil orang lain atau penuh kembali.', null, 400);
         }
 
-        $startDate = \Carbon\Carbon::parse($request->start_date);
+        $startDate = Carbon::parse($request->start_date);
         $endDate = $startDate->copy();
-        
-        if ($property->duration === \App\Enums\PropertyDuration::ANNUAL->value) {
+
+        if ($property->duration === PropertyDuration::ANNUAL) {
             $endDate->addYear();
         } else {
             $endDate->addMonth();
@@ -182,19 +199,24 @@ class WaitingListController extends Controller
             'property_id' => $property->id,
             'start_date' => $startDate,
             'end_date' => $endDate,
+            'duration_count' => 1,
             'status' => \App\Enums\RentalStatus::PAYMENT,
         ]);
 
         \App\Models\Bill::create([
             'rental_id' => $rental->id,
             'amount' => $property->price,
-            'due_date' => \Carbon\Carbon::now()->addHours(24),
+            'due_date' => Carbon::now()->addHours(24),
             'period_start' => $startDate,
             'period_end' => $endDate,
             'status' => \App\Enums\BillStatus::PENDING,
         ]);
 
         $property->increment('occupied_unit');
+        $property->refresh();
+        if ($property->occupied_unit >= $property->unit && $property->status !== PropertyStatus::MAINTENANCE) {
+            $property->update(['status' => PropertyStatus::FULL]);
+        }
 
         $waitingList->update(['status' => WaitingListStatus::CONFIRMED]);
 
@@ -214,11 +236,19 @@ class WaitingListController extends Controller
         $waitingList->load(['user', 'property']);
 
         if (!$waitingList->user) {
-            return ApiResponse::error('Pengguna tidak ditemukan untuk data antrean ini.', 404);
+            return ApiResponse::error('Pengguna tidak ditemukan untuk data antrean ini.', null, 404);
         }
 
         $title = $request->input('title', "Pemberitahuan Antrean Properti: {$waitingList->property->name}");
         $message = $request->input('message', "Halo {$waitingList->user->name}, kami menginformasikan perkembangan antrean sewa Anda untuk properti {$waitingList->property->name}. Silakan cek aplikasi Griya Kinasih untuk update terbaru.");
+
+        SystemNotification::create([
+            'user_id' => $waitingList->user->id,
+            'title' => $title,
+            'message' => $message,
+            'type' => NotificationType::WAITING_LIST_UPDATE,
+            'target_audience' => 'single',
+        ]);
 
         $waitingList->user->notify(new GeneralNotification($title, $message));
 
@@ -249,7 +279,7 @@ class WaitingListController extends Controller
         $waitingLists = $query->get();
 
         if ($waitingLists->isEmpty()) {
-            return ApiResponse::error('Tidak ada pendaftar dengan status menunggu pada antrean yang dipilih.', 404);
+            return ApiResponse::error('Tidak ada pendaftar dengan status menunggu pada antrean yang dipilih.', null, 404);
         }
 
         $count = 0;
@@ -257,6 +287,14 @@ class WaitingListController extends Controller
             if ($wl->user) {
                 $title = $request->input('title', "Kabar Terkini Antrean Sewa: {$wl->property->name}");
                 $message = $request->input('message', "Halo {$wl->user->name}, terdapat kabar terbaru mengenai ketersediaan properti {$wl->property->name} pada daftar tunggu Anda. Kunjungi aplikasi Griya Kinasih untuk mengecek status terbaru.");
+
+                SystemNotification::create([
+                    'user_id' => $wl->user->id,
+                    'title' => $title,
+                    'message' => $message,
+                    'type' => NotificationType::WAITING_LIST_UPDATE,
+                    'target_audience' => 'single',
+                ]);
 
                 $wl->user->notify(new GeneralNotification($title, $message));
                 $count++;

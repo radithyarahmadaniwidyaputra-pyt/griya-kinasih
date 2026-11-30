@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\ActivityType;
 use App\Enums\BillStatus;
+use App\Enums\NotificationType;
 use App\Enums\Role;
 use App\Helpers\ApiResponse;
 use App\Helpers\GeneralNotification;
@@ -13,6 +14,7 @@ use App\Http\Requests\Bill\UpdateBillRequest;
 use App\Http\Resources\Api\BillResource;
 use App\Models\ActivityLog;
 use App\Models\Bill;
+use App\Models\SystemNotification;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +23,7 @@ class BillController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Bill::with(['rental.user', 'rental.property']);
+        $query = Bill::with(['rental.user', 'rental.property.images', 'payments']);
 
         if ($request->user()->role !== Role::ADMIN) {
             $query->whereHas('rental', function ($q) use ($request) {
@@ -64,13 +66,13 @@ class BillController extends Controller
     {
         $bill->load('rental');
 
-        if ($request->user()->role !== \App\Enums\Role::ADMIN && $bill->rental->user_id !== $request->user()->id) {
-            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+        if ($request->user()->role !== Role::ADMIN && $bill->rental->user_id !== $request->user()->id) {
+            return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
         return ApiResponse::success(
             'Detail tagihan berhasil diambil.',
-            new BillResource($bill->load(['rental.user', 'rental.property']))
+            new BillResource($bill->load(['rental.user', 'rental.property.images', 'payments']))
         );
     }
 
@@ -79,12 +81,12 @@ class BillController extends Controller
         $bill->load(['rental.user', 'rental.property']);
 
         if ($bill->status === BillStatus::PAID) {
-            return ApiResponse::error('Tagihan ini sudah lunas, pengingat tidak dapat dikirimkan.', 400);
+            return ApiResponse::error('Tagihan ini sudah lunas, pengingat tidak dapat dikirimkan.', null, 400);
         }
 
         $user = $bill->rental?->user;
         if (!$user) {
-            return ApiResponse::error('Penyewa untuk tagihan ini tidak ditemukan.', 404);
+            return ApiResponse::error('Penyewa untuk tagihan ini tidak ditemukan.', null, 404);
         }
 
         $propertyName = $bill->rental->property?->name ?? 'Properti Griya Kinasih';
@@ -93,17 +95,26 @@ class BillController extends Controller
         $periodStart = Carbon::parse($bill->period_start)->format('d/m/Y');
         $periodEnd = Carbon::parse($bill->period_end)->format('d/m/Y');
 
-        $title = "Pengingat Pembayaran Tagihan: {$bill->code}";
+        $title = "Pengingat Pembayaran Tagihan: {$bill->id}";
         $message = "Halo {$user->name}, ini adalah pengingat untuk pembayaran tagihan sewa {$propertyName} (Periode: {$periodStart} - {$periodEnd}) sebesar {$amountFormatted} dengan batas waktu pembayaran {$dueDate}. Silakan segera lakukan pembayaran melalui aplikasi.";
+
+        SystemNotification::create([
+            'user_id' => $user->id,
+            'rental_id' => $bill->rental_id,
+            'title' => $title,
+            'message' => $message,
+            'type' => NotificationType::PAYMENT_REMINDER,
+            'target_audience' => 'single',
+        ]);
 
         $user->notify(new GeneralNotification($title, $message));
 
         ActivityLog::log(
             ActivityType::BILL,
             "Pengingat tagihan dikirim.",
-            "Admin mengirimkan pengingat pembayaran tagihan {$bill->code} ke penyewa {$user->name} ({$user->email})."
+            "Admin mengirimkan pengingat pembayaran tagihan {$bill->id} ke penyewa {$user->name} ({$user->email})."
         );
 
-        return ApiResponse::success("Pengingat pembayaran tagihan {$bill->code} berhasil dikirimkan ke {$user->email}.");
+        return ApiResponse::success("Pengingat pembayaran tagihan {$bill->id} berhasil dikirimkan ke {$user->email}.");
     }
 }

@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Enums\Role;
+use App\Http\Controllers\Controller;
+use App\Models\Payment;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class PageController extends Controller
+{
+    public function beranda()
+    {
+        return view('pages.beranda');
+    }
+
+    public function properti()
+    {
+        return view('pages.properti');
+    }
+
+    public function detailProperti(string $slug)
+    {
+        return view('pages.detail-properti', ['propertyId' => $slug, 'slug' => $slug]);
+    }
+
+    public function review(string $slug)
+    {
+        return view('pages.review', ['propertyId' => $slug, 'slug' => $slug]);
+    }
+
+    public function kontak()
+    {
+        return view('pages.kontak');
+    }
+
+    public function profil()
+    {
+        return view('pages.profil');
+    }
+
+    public function editProfil()
+    {
+        return view('pages.edit-profil');
+    }
+
+    public function sewaan()
+    {
+        return view('pages.sewaan');
+    }
+
+    public function booking(string $slug)
+    {
+        return view('pages.booking', ['propertyId' => $slug, 'slug' => $slug]);
+    }
+
+    public function konfirmasi(string $slug)
+    {
+        return view('pages.konfirmasi', ['propertyId' => $slug, 'slug' => $slug]);
+    }
+
+    public function pembayaran(string $slug)
+    {
+        return view('pages.pembayaran', ['rentalId' => $slug, 'slug' => $slug]);
+    }
+
+    public function pembayaranBerhasil(string $slug)
+    {
+        return view('pages.pembayaran-berhasil', ['rentalId' => $slug, 'slug' => $slug]);
+    }
+
+    public function pembayaranGagal(string $slug)
+    {
+        return view('pages.pembayaran-gagal', ['rentalId' => $slug, 'slug' => $slug]);
+    }
+
+    public function detailBooking(string $id)
+    {
+        return view('pages.detail-booking', ['id' => $id]);
+    }
+
+    public function detailPembayaran(?string $id = null)
+    {
+        return view('pages.detail-pembayaran', ['paymentId' => $id]);
+    }
+
+    public function notifikasi()
+    {
+        return view('pages.notifikasi');
+    }
+
+    public function detailTagihan(string $id)
+    {
+        return view('pages.detail-tagihan', ['id' => $id]);
+    }
+
+    public function tagihanBayar(string $id)
+    {
+        return view('pages.tagihan-pembayaran', ['id' => $id]);
+    }
+
+    public function tagihanBerhasil(string $id)
+    {
+        return view('pages.tagihan-berhasil', ['id' => $id]);
+    }
+
+    public function tagihanGagal(string $id)
+    {
+        return view('pages.tagihan-gagal', ['id' => $id]);
+    }
+
+    public function waitingList()
+    {
+        return view('pages.waiting-list');
+    }
+
+    public function invoice(Request $request, Payment $payment)
+    {
+        $user = Auth::user() ?? auth('sanctum')->user();
+        if (!$user) {
+            return redirect()->route('login', ['redirect' => $request->fullUrl()]);
+        }
+
+        $payment->load(['bill.rental.user', 'bill.rental.property']);
+
+        if ($user->role !== Role::ADMIN && $payment->bill?->rental?->user_id !== $user->id) {
+            abort(403, 'Anda tidak memiliki akses ke invoice ini.');
+        }
+
+        if ($request->query('format') === 'pdf' || $request->boolean('download')) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.payment_invoice', compact('payment'))
+                ->setPaper('a4', 'portrait');
+            return $pdf->download("Invoice-{$payment->id}.pdf");
+        }
+
+        return view('invoices.payment_invoice', compact('payment'));
+    }
+}

@@ -22,7 +22,8 @@ class GetAnnualSummaryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'year' => 'required|integer',
+            'year' => 'nullable|integer|min:2020|max:2100',
+            'type' => 'nullable|string|in:kos,ruko',
         ];
     }
 }

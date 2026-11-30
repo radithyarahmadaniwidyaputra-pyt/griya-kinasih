@@ -3,11 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Griya Kinasih')</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preload" href="{{ asset('css/app.css') }}" as="style">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <script>
+        window.__GK_SESSION_USER__ = @json(session('user'));
+    </script>
+    <script src="{{ asset('js/gk-api.js') }}"></script>
     <script type="module">import"https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.4/dist/turbo.es2017-esm.min.js";</script>
     <style>
         .turbo-progress-bar {
@@ -44,17 +49,16 @@ function toggleNotifDropdown() {
     if (d) d.classList.toggle('open');
 }
 function tandaiSemuaDibacaNavbar() {
-    document.querySelectorAll('.notif-dd-unread-label').forEach(function(el) { el.remove(); });
-    var badge = document.getElementById('notifBadge');
-    if (badge) badge.style.display = 'none';
-    var countEl = document.getElementById('notifDdCount');
-    if (countEl) countEl.textContent = '0 notifikasi belum dibaca';
+    if (window.GK) window.GK.markAllNotifRead();
 }
-document.addEventListener('click', function(e) {
-    var wrap = document.getElementById('navbarNotifWrap');
-    var d = document.getElementById('navbarNotifDropdown');
-    if (wrap && d && !wrap.contains(e.target)) d.classList.remove('open');
-});
+if (!window._gkAppListenersInited) {
+    window._gkAppListenersInited = true;
+    document.addEventListener('click', function(e) {
+        var wrap = document.getElementById('navbarNotifWrap');
+        var d = document.getElementById('navbarNotifDropdown');
+        if (wrap && d && !wrap.contains(e.target)) d.classList.remove('open');
+    });
+}
 </script>
 </body>
 </html>

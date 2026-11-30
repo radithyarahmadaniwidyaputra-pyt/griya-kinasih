@@ -44,6 +44,20 @@ class SettingController extends Controller
             ];
         }
 
+        if (!$group || $group === 'payment') {
+            $envClientKey = config('services.midtrans.client_key');
+            $envServerKey = config('services.midtrans.server_key');
+            $isProd = (bool) config('services.midtrans.is_production', false);
+
+            if (!empty($envClientKey)) {
+                $dictionary['midtrans_client_key'] = $envClientKey;
+            }
+            $dictionary['midtrans_snap_url'] = $isProd
+                ? 'https://app.midtrans.com/snap/snap.js'
+                : 'https://app.sandbox.midtrans.com/snap/snap.js';
+            $dictionary['midtrans_configured'] = (!empty($envServerKey) && !empty($envClientKey)) ? 'true' : 'false';
+        }
+
         return ApiResponse::success('Data pengaturan berhasil diambil.', [
             'dictionary' => $dictionary,
             'items' => $list,
@@ -77,7 +91,8 @@ class SettingController extends Controller
         // Mendukung format list item: {"items": [{"key": "contact_phone", "value": "+6281...", "is_public": true}]}
         if ($items = $request->input('items')) {
             foreach ($items as $item) {
-                $payload = ['value' => is_bool($item['value']) ? ($item['value'] ? 'true' : 'false') : (string) $item['value']];
+                $rawVal = $item['value'] ?? null;
+                $payload = ['value' => is_bool($rawVal) ? ($rawVal ? 'true' : 'false') : ($rawVal === null ? null : (string) $rawVal)];
                 if (isset($item['group'])) {
                     $payload['group'] = $item['group'];
                 }

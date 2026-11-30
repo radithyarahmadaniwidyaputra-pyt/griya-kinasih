@@ -110,7 +110,7 @@ class ReportController extends Controller
 
             $summary[] = [
                 'month' => $month,
-                'month_name' => Carbon::create()->month($month)->translatedFormat('F'),
+                'month_name' => Carbon::create((int) $year, $month, 1)->translatedFormat('F'),
                 'revenue' => (float) $revenue,
                 'successful_payments' => $successfulPayments,
                 'growth' => $difference,
@@ -173,7 +173,7 @@ class ReportController extends Controller
                 fputcsv($handle, [
                     $year,
                     $month,
-                    Carbon::create()->month($month)->translatedFormat('F'),
+                    Carbon::create((int) $year, $month, 1)->translatedFormat('F'),
                     $type ? strtoupper($type) : 'SEMUA',
                     $count,
                     $revenue,

@@ -21,6 +21,7 @@ class PropertyResource extends JsonResource
             'status' => $this->resource['status'],
             'unit' => $this->resource['unit'],
             'occupied_unit' => $this->resource['occupied_unit'],
+            'available_units' => max(0, (int) ($this->resource['unit'] ?? 0) - (int) ($this->resource['occupied_unit'] ?? 0)),
             'duration' => $this->resource['duration'],
             'created_at' => $this->resource['created_at'],
             'updated_at' => $this->resource['updated_at'],
@@ -29,6 +30,7 @@ class PropertyResource extends JsonResource
                     return [
                         'id' => $image->id,
                         'image_path' => $image->image_path,
+                        'image_url' => asset('storage/' . $image->image_path),
                         'created_at' => $image->created_at,
                     ];
                 });

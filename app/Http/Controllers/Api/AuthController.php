@@ -10,6 +10,7 @@ use App\Http\Resources\Api\AuthResource;
 use App\Models\User;
 use Google\Client as GoogleClient;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
@@ -55,6 +56,30 @@ class AuthController extends Controller
         $apiToken = $user
             ->createToken('api_access_token')
             ->plainTextToken;
+
+        return ApiResponse::success(
+            'Autentikasi berhasil.',
+            new AuthResource([
+                'user' => $user,
+                'apiToken' => $apiToken,
+            ])
+        );
+    }
+
+    public function login(Request $request)
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
+
+        $user = User::where('email', $validated['email'])->first();
+
+        if (!$user || $user->password === '-' || !Hash::check($validated['password'], $user->password)) {
+            return ApiResponse::error('Email atau password salah.', null, 401);
+        }
+
+        $apiToken = $user->createToken('api_access_token')->plainTextToken;
 
         return ApiResponse::success(
             'Autentikasi berhasil.',

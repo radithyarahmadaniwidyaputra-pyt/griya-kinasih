@@ -28,10 +28,27 @@ class SystemNotificationController extends Controller
 
         if ($request->user()->role !== Role::ADMIN) {
             $user = $request->user();
-            $query->where(function ($q) use ($user) {
+            $isActiveTenant = $user->rentals()->where('status', RentalStatus::ACTIVE)->exists();
+            $isWaitingList = $user->waitingLists()->where('status', WaitingListStatus::WAITING)->exists();
+            $hasOverdueBills = $user->rentals()->whereHas('bills', function ($qb) {
+                $qb->whereIn('status', [BillStatus::PENDING, BillStatus::OVERDUE]);
+            })->exists();
+
+            $audiences = ['all'];
+            if ($isActiveTenant) {
+                $audiences[] = 'active_tenants';
+            }
+            if ($isWaitingList) {
+                $audiences[] = 'waiting_list';
+            }
+            if ($hasOverdueBills) {
+                $audiences[] = 'overdue_bills';
+            }
+
+            $query->where(function ($q) use ($user, $audiences) {
                 $q->where('user_id', $user->id)
                   ->orWhereHas('rental', fn($qr) => $qr->where('user_id', $user->id))
-                  ->orWhere('target_audience', 'all');
+                  ->orWhereIn('target_audience', $audiences);
             });
         }
 
@@ -65,6 +82,7 @@ class SystemNotificationController extends Controller
     public function store(StoreSystemNotificationRequest $request): JsonResponse
     {
         $notification = SystemNotification::create($request->validated());
+        $notification->refresh();
 
         return ApiResponse::success(
             'Notifikasi berhasil dibuat.',
@@ -81,10 +99,10 @@ class SystemNotificationController extends Controller
         $hasAccess = $user->role === Role::ADMIN
             || $systemNotification->user_id === $user->id
             || ($systemNotification->rental && $systemNotification->rental->user_id === $user->id)
-            || $systemNotification->target_audience === 'all';
+            || in_array($systemNotification->target_audience, ['all', 'active_tenants', 'waiting_list', 'overdue_bills'], true);
 
         if (!$hasAccess) {
-            return ApiResponse::error('Anda tidak memiliki akses ke notifikasi ini.', 403);
+            return ApiResponse::error('Anda tidak memiliki akses ke notifikasi ini.', null, 403);
         }
 
         return ApiResponse::success(
@@ -151,7 +169,7 @@ class SystemNotificationController extends Controller
         }
 
         if ($targets->isEmpty()) {
-            return ApiResponse::error('Tidak ada target penerima yang ditemukan untuk notifikasi ini.', 404);
+            return ApiResponse::error('Tidak ada target penerima yang ditemukan untuk notifikasi ini.', null, 404);
         }
 
         $sentCount = 0;
@@ -183,7 +201,7 @@ class SystemNotificationController extends Controller
             || $systemNotification->target_audience === 'all';
 
         if (!$hasAccess) {
-            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+            return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
         $systemNotification->update([

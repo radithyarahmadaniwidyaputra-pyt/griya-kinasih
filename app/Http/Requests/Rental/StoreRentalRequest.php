@@ -45,9 +45,9 @@ class StoreRentalRequest extends FormRequest
             $property = Property::find($this->property_id);
             if (!$property) return;
 
-            $count = (int) $this->input('duration_count', 1);
+            $count = (int) ($this->input('duration_count') ?? 1);
 
-            if ($property->duration === PropertyDuration::ANNUAL->value) {
+            if ($property->duration === PropertyDuration::ANNUAL) {
                 if ($count < 1 || $count > 5) {
                     $validator->errors()->add('duration_count', 'Durasi sewa untuk ruko tahunan adalah antara 1 hingga 5 tahun.');
                 }
