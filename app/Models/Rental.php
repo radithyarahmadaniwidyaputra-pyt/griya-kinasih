@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\RentalStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class Rental extends Model
@@ -18,13 +19,18 @@ class Rental extends Model
         'property_id',
         'start_date',
         'end_date',
+        'duration_count',
         'status',
+        'termination_reason',
+        'terminated_at',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
+        'duration_count' => 'integer',
         'status' => RentalStatus::class,
+        'terminated_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -42,5 +48,10 @@ class Rental extends Model
     public function property(): BelongsTo
     {
         return $this->belongsTo(Property::class);
+    }
+
+    public function bills(): HasMany
+    {
+        return $this->hasMany(Bill::class);
     }
 }

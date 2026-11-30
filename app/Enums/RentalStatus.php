@@ -8,4 +8,5 @@ enum RentalStatus: string {
     case COMPLETED = 'selesai';
     case CANCELLED = 'batal';
     case PAYMENT = 'pembayaran';
+    case TERMINATED = 'dihentikan';
 }

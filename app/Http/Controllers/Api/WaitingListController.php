@@ -208,4 +208,67 @@ class WaitingListController extends Controller
             new \App\Http\Resources\Api\RentalResource($rental->load(['user', 'property']))
         );
     }
+
+    public function notify(Request $request, WaitingList $waitingList): JsonResponse
+    {
+        $waitingList->load(['user', 'property']);
+
+        if (!$waitingList->user) {
+            return ApiResponse::error('Pengguna tidak ditemukan untuk data antrean ini.', 404);
+        }
+
+        $title = $request->input('title', "Pemberitahuan Antrean Properti: {$waitingList->property->name}");
+        $message = $request->input('message', "Halo {$waitingList->user->name}, kami menginformasikan perkembangan antrean sewa Anda untuk properti {$waitingList->property->name}. Silakan cek aplikasi Griya Kinasih untuk update terbaru.");
+
+        $waitingList->user->notify(new GeneralNotification($title, $message));
+
+        \App\Models\ActivityLog::log(
+            \App\Enums\ActivityType::WAITING_LIST,
+            "Pemberitahuan manual waiting list dikirim.",
+            "Admin mengirimkan pemberitahuan ke {$waitingList->user->name} ({$waitingList->user->email}) untuk antrean properti {$waitingList->property->name}."
+        );
+
+        return ApiResponse::success("Pemberitahuan antrean berhasil dikirimkan ke {$waitingList->user->email}.");
+    }
+
+    public function notifyAll(Request $request): JsonResponse
+    {
+        $request->validate([
+            'property_id' => 'nullable|string|exists:properties,id',
+            'title' => 'nullable|string|max:255',
+            'message' => 'nullable|string',
+        ]);
+
+        $query = WaitingList::with(['user', 'property'])
+            ->where('status', WaitingListStatus::WAITING);
+
+        if ($propertyId = $request->input('property_id')) {
+            $query->where('property_id', $propertyId);
+        }
+
+        $waitingLists = $query->get();
+
+        if ($waitingLists->isEmpty()) {
+            return ApiResponse::error('Tidak ada pendaftar dengan status menunggu pada antrean yang dipilih.', 404);
+        }
+
+        $count = 0;
+        foreach ($waitingLists as $wl) {
+            if ($wl->user) {
+                $title = $request->input('title', "Kabar Terkini Antrean Sewa: {$wl->property->name}");
+                $message = $request->input('message', "Halo {$wl->user->name}, terdapat kabar terbaru mengenai ketersediaan properti {$wl->property->name} pada daftar tunggu Anda. Kunjungi aplikasi Griya Kinasih untuk mengecek status terbaru.");
+
+                $wl->user->notify(new GeneralNotification($title, $message));
+                $count++;
+            }
+        }
+
+        \App\Models\ActivityLog::log(
+            \App\Enums\ActivityType::WAITING_LIST,
+            "Broadcast notifikasi waiting list dikirim.",
+            "Admin mengirimkan pemberitahuan massal ke {$count} pendaftar waiting list."
+        );
+
+        return ApiResponse::success("Pemberitahuan berhasil dikirimkan ke {$count} pendaftar antrean.");
+    }
 }

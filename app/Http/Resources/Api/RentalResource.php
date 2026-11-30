@@ -13,21 +13,28 @@ class RentalResource extends JsonResource
             'id' => $this->id,
             'start_date' => $this->start_date?->format('Y-m-d'),
             'end_date' => $this->end_date?->format('Y-m-d'),
+            'duration_count' => $this->duration_count ?? 1,
             'status' => $this->status,
+            'termination_reason' => $this->termination_reason,
+            'terminated_at' => $this->terminated_at?->format('Y-m-d H:i:s'),
             'user' => $this->whenLoaded('user', function () {
                 return [
                     'id' => $this->user->id,
                     'name' => $this->user->name,
                     'email' => $this->user->email,
+                    'phone_number' => $this->user->phone_number,
                 ];
             }),
             'property' => $this->whenLoaded('property', function () {
                 return [
                     'id' => $this->property->id,
                     'name' => $this->property->name,
+                    'type' => $this->property->type,
                     'price' => $this->property->price,
+                    'duration' => $this->property->duration,
                 ];
             }),
+            'bills' => BillResource::collection($this->whenLoaded('bills')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

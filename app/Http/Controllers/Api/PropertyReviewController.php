@@ -94,11 +94,18 @@ class PropertyReviewController extends Controller
 
     public function destroy(PropertyReview $propertyReview, Request $request): JsonResponse
     {
-        if ($request->user()->id !== $propertyReview->user_id) {
+        $user = $request->user();
+        if ($user->role !== \App\Enums\Role::ADMIN && $user->id !== $propertyReview->user_id) {
             return ApiResponse::error('Anda tidak berhak menghapus ulasan ini.', 403);
         }
 
         $propertyReview->delete();
+
+        \App\Models\ActivityLog::log(
+            \App\Enums\ActivityType::REVIEW,
+            "Ulasan properti dihapus.",
+            "{$user->name} (" . ($user->role === \App\Enums\Role::ADMIN ? 'Admin' : 'User') . ") menghapus ulasan ID: {$propertyReview->id}."
+        );
 
         return ApiResponse::success(
             'Ulasan berhasil dihapus.'
