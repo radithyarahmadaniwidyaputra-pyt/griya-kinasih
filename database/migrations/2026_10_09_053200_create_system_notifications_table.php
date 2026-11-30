@@ -14,10 +14,16 @@ return new class extends Migration
             
             $table->string('rental_id')->nullable();
             $table->foreign('rental_id')->references('id')->on('rentals')->nullOnDelete();
+
+            $table->string('user_id')->nullable();
+            $table->foreign('user_id')->references('id')->on('users')->cascadeOnDelete();
             
             $table->string('title');
             $table->text('message');
             $table->string('type')->default(NotificationType::SYSTEM_ANNOUNCEMENT->value);
+            $table->string('target_audience')->nullable();
+            $table->boolean('is_read')->default(false);
+            $table->timestamp('read_at')->nullable();
             
             $table->timestamps();
         });

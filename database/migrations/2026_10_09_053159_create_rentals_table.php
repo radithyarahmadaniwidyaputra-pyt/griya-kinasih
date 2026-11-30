@@ -20,7 +20,10 @@ return new class extends Migration
             
             $table->date('start_date');
             $table->date('end_date');
+            $table->unsignedInteger('duration_count')->default(1);
             $table->string('status')->default(RentalStatus::PAYMENT->value);
+            $table->text('termination_reason')->nullable();
+            $table->timestamp('terminated_at')->nullable();
             
             $table->timestamps();
         });
