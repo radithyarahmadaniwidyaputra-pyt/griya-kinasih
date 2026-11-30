@@ -46,4 +46,10 @@ return [
         'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
     ],
 
+    'openwa' => [
+        'url' => env('OPENWA_URL', 'http://localhost:8080'),
+        'key' => env('OPENWA_API_KEY'),
+        'enabled' => env('OPENWA_ENABLED', true),
+    ],
+
 ];
