@@ -31,6 +31,18 @@ class InitialDataSeeder extends Seeder
             ]
         );
 
+        $queestt = User::where('email', 'accqueestt@gmail.com')->first();
+        if ($queestt) {
+            $queestt->update(['role' => Role::ADMIN]);
+        } else {
+            User::create([
+                'name' => 'Queestt Acc',
+                'email' => 'accqueestt@gmail.com',
+                'password' => 'password',
+                'role' => Role::ADMIN,
+            ]);
+        }
+
         $facilities = [
             'Wi-Fi',
             'AC',
