@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthWebController extends Controller
 {
@@ -68,8 +69,9 @@ class AuthWebController extends Controller
     public function logout(Request $request)
     {
         $sanctumUser = auth('sanctum')->user();
-        if ($sanctumUser && $sanctumUser->currentAccessToken()) {
-            $sanctumUser->currentAccessToken()->delete();
+        $token = $sanctumUser?->currentAccessToken();
+        if ($token instanceof PersonalAccessToken) {
+            $token->delete();
         }
 
         Auth::logout();

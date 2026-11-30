@@ -292,4 +292,34 @@ class FullIntegrationFlowTest extends TestCase
             $this->actingAs($this->admin)->get($uri)->assertStatus(200);
         }
     }
+
+    public function test_web_logout_invalidates_session_without_transient_token_error(): void
+    {
+        $res = $this->postJson('/api/auth/login', [
+            'email' => 'admin@griyakinasih.com',
+            'password' => 'password',
+        ])->assertStatus(200);
+
+        $token = $res->json('data.token');
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->postJson('/auth/session-sync')
+            ->assertStatus(200);
+
+        $this->get('/admin')->assertStatus(200);
+
+        $this->postJson('/logout')
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $this->assertGuest();
+        $this->get('/admin')->assertRedirect('/login?redirect=' . urlencode(url('/admin')));
+
+        $this->actingAs($this->tenant)
+            ->postJson('/logout')
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $this->assertGuest();
+    }
 }

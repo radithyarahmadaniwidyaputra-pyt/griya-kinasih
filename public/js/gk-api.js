@@ -62,6 +62,8 @@
     }
 
     async function logout() {
+        var u = getUser();
+        var wasAdmin = (u && u.role === 'admin') || window.location.pathname.indexOf('/admin') === 0;
         var token = getToken();
         if (token) {
             try {
@@ -85,7 +87,7 @@
                 credentials: 'same-origin'
             });
         } catch (e) {}
-        window.location.href = '/';
+        window.location.href = wasAdmin ? '/login' : '/';
     }
 
     async function api(path, options) {
