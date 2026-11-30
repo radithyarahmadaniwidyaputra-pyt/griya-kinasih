@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\PropertyDuration;
+use App\Enums\PropertyStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -12,13 +14,16 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('properties', function (Blueprint $table) {
-            $table->id();
+            $table->string('id')->primary();
             $table->string('name');
             $table->string('type');
             $table->decimal('price', 15, 2);
             $table->text('address');
             $table->text('description')->nullable();
-            $table->boolean('availability')->default(true);
+            $table->string('status')->default(PropertyStatus::AVAILABLE->value);
+            $table->unsignedInteger('unit')->default(0);
+            $table->unsignedInteger('occupied_unit')->default(0);
+            $table->string('duration')->default(PropertyDuration::MONTHLY->value);
             $table->timestamps();
         });
     }

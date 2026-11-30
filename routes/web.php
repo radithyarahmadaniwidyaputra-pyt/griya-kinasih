@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\GaleriFotoController;
+use App\Http\Controllers\Web\GaleriFotoController;
 
 Route::get('/', fn() => view('pages.beranda'))->name('beranda');
 

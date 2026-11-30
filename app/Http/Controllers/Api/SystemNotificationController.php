@@ -1,0 +1,219 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\ActivityType;
+use App\Enums\BillStatus;
+use App\Enums\RentalStatus;
+use App\Enums\Role;
+use App\Enums\WaitingListStatus;
+use App\Helpers\ApiResponse;
+use App\Helpers\GeneralNotification;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\SystemNotification\StoreSystemNotificationRequest;
+use App\Http\Requests\SystemNotification\UpdateSystemNotificationRequest;
+use App\Http\Resources\Api\SystemNotificationResource;
+use App\Models\ActivityLog;
+use App\Models\SystemNotification;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class SystemNotificationController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $query = SystemNotification::with(['rental.user', 'user']);
+
+        if ($request->user()->role !== Role::ADMIN) {
+            $user = $request->user();
+            $query->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)
+                  ->orWhereHas('rental', fn($qr) => $qr->where('user_id', $user->id))
+                  ->orWhere('target_audience', 'all');
+            });
+        }
+
+        if ($type = $request->query('type')) {
+            $query->where('type', $type);
+        }
+
+        if ($request->has('is_read')) {
+            $query->where('is_read', filter_var($request->query('is_read'), FILTER_VALIDATE_BOOLEAN));
+        }
+
+        if ($targetAudience = $request->query('target_audience')) {
+            $query->where('target_audience', $targetAudience);
+        }
+
+        if ($search = $request->query('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                  ->orWhere('message', 'like', "%{$search}%");
+            });
+        }
+
+        $notifications = $query->latest()->paginate($request->query('per_page', 10));
+
+        return ApiResponse::success(
+            'Data notifikasi berhasil diambil.',
+            SystemNotificationResource::collection($notifications)->response()->getData(true)
+        );
+    }
+
+    public function store(StoreSystemNotificationRequest $request): JsonResponse
+    {
+        $notification = SystemNotification::create($request->validated());
+
+        return ApiResponse::success(
+            'Notifikasi berhasil dibuat.',
+            new SystemNotificationResource($notification->load(['rental.user', 'user'])),
+            201
+        );
+    }
+
+    public function show(Request $request, SystemNotification $systemNotification): JsonResponse
+    {
+        $systemNotification->load(['rental.user', 'user']);
+
+        $user = $request->user();
+        $hasAccess = $user->role === Role::ADMIN
+            || $systemNotification->user_id === $user->id
+            || ($systemNotification->rental && $systemNotification->rental->user_id === $user->id)
+            || $systemNotification->target_audience === 'all';
+
+        if (!$hasAccess) {
+            return ApiResponse::error('Anda tidak memiliki akses ke notifikasi ini.', 403);
+        }
+
+        return ApiResponse::success(
+            'Detail notifikasi berhasil diambil.',
+            new SystemNotificationResource($systemNotification)
+        );
+    }
+
+    public function update(UpdateSystemNotificationRequest $request, SystemNotification $systemNotification): JsonResponse
+    {
+        $systemNotification->update($request->validated());
+
+        return ApiResponse::success(
+            'Notifikasi berhasil diperbarui.',
+            new SystemNotificationResource($systemNotification->load(['rental.user', 'user']))
+        );
+    }
+
+    public function destroy(SystemNotification $systemNotification): JsonResponse
+    {
+        $systemNotification->delete();
+
+        return ApiResponse::success(
+            'Notifikasi berhasil dihapus.'
+        );
+    }
+
+    public function send(SystemNotification $systemNotification): JsonResponse
+    {
+        $systemNotification->load(['rental.user', 'user']);
+
+        $targets = collect();
+
+        switch ($systemNotification->target_audience) {
+            case 'all':
+                $targets = User::where('role', Role::USER)->get();
+                break;
+
+            case 'active_tenants':
+                $targets = User::whereHas('rentals', function ($q) {
+                    $q->where('status', RentalStatus::ACTIVE);
+                })->get();
+                break;
+
+            case 'waiting_list':
+                $targets = User::whereHas('waitingLists', function ($q) {
+                    $q->where('status', WaitingListStatus::WAITING);
+                })->get();
+                break;
+
+            case 'overdue_bills':
+                $targets = User::whereHas('rentals.bills', function ($q) {
+                    $q->whereIn('status', [BillStatus::PENDING, BillStatus::OVERDUE]);
+                })->get();
+                break;
+
+            default:
+                if ($systemNotification->rental?->user) {
+                    $targets->push($systemNotification->rental->user);
+                } elseif ($systemNotification->user) {
+                    $targets->push($systemNotification->user);
+                }
+                break;
+        }
+
+        if ($targets->isEmpty()) {
+            return ApiResponse::error('Tidak ada target penerima yang ditemukan untuk notifikasi ini.', 404);
+        }
+
+        $sentCount = 0;
+        foreach ($targets->unique('id') as $targetUser) {
+            $targetUser->notify(new GeneralNotification(
+                $systemNotification->title,
+                $systemNotification->message
+            ));
+            $sentCount++;
+        }
+
+        ActivityLog::log(
+            ActivityType::SYSTEM,
+            "Notifikasi sistem dikirimkan.",
+            "Notifikasi '{$systemNotification->title}' berhasil dikirimkan ke {$sentCount} penerima via Email."
+        );
+
+        return ApiResponse::success(
+            "Notifikasi berhasil dikirimkan via Email ke {$sentCount} pengguna."
+        );
+    }
+
+    public function markAsRead(Request $request, SystemNotification $systemNotification): JsonResponse
+    {
+        $user = $request->user();
+        $hasAccess = $user->role === Role::ADMIN
+            || $systemNotification->user_id === $user->id
+            || ($systemNotification->rental && $systemNotification->rental->user_id === $user->id)
+            || $systemNotification->target_audience === 'all';
+
+        if (!$hasAccess) {
+            return ApiResponse::error('Anda tidak memiliki akses.', 403);
+        }
+
+        $systemNotification->update([
+            'is_read' => true,
+            'read_at' => Carbon::now(),
+        ]);
+
+        return ApiResponse::success(
+            'Notifikasi berhasil ditandai telah dibaca.',
+            new SystemNotificationResource($systemNotification->load(['rental.user', 'user']))
+        );
+    }
+
+    public function markAllAsRead(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $affected = SystemNotification::where(function ($q) use ($user) {
+            $q->where('user_id', $user->id)
+              ->orWhereHas('rental', fn($qr) => $qr->where('user_id', $user->id))
+              ->orWhere('target_audience', 'all');
+        })
+        ->where('is_read', false)
+        ->update([
+            'is_read' => true,
+            'read_at' => Carbon::now(),
+        ]);
+
+        return ApiResponse::success(
+            "Semua notifikasi ({$affected}) berhasil ditandai telah dibaca."
+        );
+    }
+}

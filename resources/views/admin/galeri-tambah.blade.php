@@ -37,7 +37,7 @@
                     <div id="uploadFields"></div>
                     <div class="galeri-edit-field">
                         <label>Keterangan (opsional)</label>
-                        <input type="text" name="desc" placeholder="Tambahkan keterangan foto">
+                        <input type="text" name="caption" placeholder="Tambahkan keterangan foto">
                     </div>
                     <div class="galeri-edit-actions">
                         <a href="{{ route('admin.galeri') }}" class="btn-admin-outline">Batal</a>
