@@ -7,6 +7,9 @@
     var pageHooks = [];
     var snapPromise = null;
     var contactPromise = null;
+    var leafletPromise = null;
+    var activeMaps = [];
+    var DEFAULT_COORDS = { lat: -7.7794, lng: 110.4158 };
 
     function getCsrf() {
         var m = document.querySelector('meta[name="csrf-token"]');
@@ -401,6 +404,196 @@
         return contactPromise;
     }
 
+    function parseMapCoordinates(mapsUrl) {
+        if (typeof mapsUrl !== 'string' || !mapsUrl.trim()) {
+            return { lat: DEFAULT_COORDS.lat, lng: DEFAULT_COORDS.lng, isFallback: true };
+        }
+        var patterns = [
+            /[?&](?:q|ll|query|center)=(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/,
+            /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+            /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+            /(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/
+        ];
+        for (var i = 0; i < patterns.length; i++) {
+            var m = mapsUrl.match(patterns[i]);
+            if (m) {
+                var lat = parseFloat(m[1]);
+                var lng = parseFloat(m[2]);
+                if (isFinite(lat) && isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                    return { lat: lat, lng: lng, isFallback: false };
+                }
+            }
+        }
+        return { lat: DEFAULT_COORDS.lat, lng: DEFAULT_COORDS.lng, isFallback: true };
+    }
+
+    function ensureLeafletCss() {
+        if (!document.getElementById('gk-leaflet-css')) {
+            var link = document.createElement('link');
+            link.id = 'gk-leaflet-css';
+            link.rel = 'stylesheet';
+            link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+            document.head.appendChild(link);
+        }
+    }
+
+    function loadLeaflet() {
+        ensureLeafletCss();
+        if (window.L) return Promise.resolve(window.L);
+        if (leafletPromise) return leafletPromise;
+
+        leafletPromise = new Promise(function (resolve, reject) {
+            var existing = document.getElementById('gk-leaflet-js');
+            if (existing) {
+                existing.addEventListener('load', function () {
+                    if (window.L) resolve(window.L);
+                    else reject(new Error('Leaflet failed to initialize'));
+                });
+                existing.addEventListener('error', function () {
+                    leafletPromise = null;
+                    reject(new Error('Leaflet script failed to load'));
+                });
+                return;
+            }
+            var script = document.createElement('script');
+            script.id = 'gk-leaflet-js';
+            script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+            script.async = true;
+            script.onload = function () {
+                if (window.L) resolve(window.L);
+                else {
+                    leafletPromise = null;
+                    reject(new Error('Leaflet global missing'));
+                }
+            };
+            script.onerror = function () {
+                leafletPromise = null;
+                reject(new Error('Gagal memuat Leaflet'));
+            };
+            document.head.appendChild(script);
+        });
+
+        return leafletPromise;
+    }
+
+    function destroyLocationMap(containerEl) {
+        if (!containerEl) return;
+        if (containerEl._gkLeafletMap) {
+            try {
+                containerEl._gkLeafletMap.remove();
+            } catch (e) {}
+            containerEl._gkLeafletMap = null;
+        }
+        activeMaps = activeMaps.filter(function (entry) {
+            return entry.el !== containerEl;
+        });
+    }
+
+    function cleanupAllMaps() {
+        activeMaps.slice().forEach(function (entry) {
+            var el = entry.el;
+            try {
+                if (entry.map) entry.map.remove();
+            } catch (e) {}
+            if (el) {
+                el._gkLeafletMap = null;
+                el.classList.remove('has-leaflet');
+                el.innerHTML = '<span style="font-size:14px;font-weight:600;color:#1f653e">Memuat peta lokasi...</span>';
+                var pageRoot = el.closest ? el.closest('[data-page]') : null;
+                if (pageRoot) pageRoot.removeAttribute('data-gk-init');
+            }
+        });
+        activeMaps = [];
+    }
+
+    async function renderLocationMap(containerEl, contact) {
+        if (!containerEl) return;
+        destroyLocationMap(containerEl);
+
+        contact = contact || {};
+        var name = contact.contact_name || 'Griya Kinasih';
+        var address = contact.contact_address || 'Jl. Babarsari No. 12, Depok, Sleman, D.I. Yogyakarta 55281';
+        var coords = parseMapCoordinates(contact.maps_url);
+        var mapsUrl = contact.maps_url || ('https://maps.google.com/?q=' + coords.lat + ',' + coords.lng);
+
+        var L;
+        try {
+            L = await loadLeaflet();
+        } catch (err) {
+            if (!document.body.contains(containerEl)) return;
+            containerEl.classList.remove('has-leaflet');
+            containerEl.innerHTML =
+                '<div style="text-align:center;padding:24px">' +
+                    '<div style="font-size:15px;font-weight:600;color:#1f653e;margin-bottom:8px">' + esc(name) + '</div>' +
+                    '<p style="font-size:12px;color:#475467;margin-bottom:14px;max-width:340px">' + esc(address) + '</p>' +
+                    '<a href="' + esc(mapsUrl) + '" target="_blank" rel="noopener noreferrer" class="btn-primary" style="text-decoration:none;height:40px;padding:0 16px;font-size:13px">Buka Lokasi di Google Maps</a>' +
+                '</div>';
+            return;
+        }
+
+        if (!document.body.contains(containerEl)) return;
+
+        containerEl.classList.add('has-leaflet');
+        containerEl.setAttribute('role', 'region');
+        containerEl.setAttribute('aria-label', 'Peta interaktif lokasi ' + name);
+        containerEl.innerHTML =
+            '<div class="gk-leaflet-canvas"></div>' +
+            '<a class="gk-map-external-btn" href="' + esc(mapsUrl) + '" target="_blank" rel="noopener noreferrer">Buka di Google Maps</a>';
+
+        var canvasEl = containerEl.querySelector('.gk-leaflet-canvas');
+        var map = L.map(canvasEl, {
+            center: [coords.lat, coords.lng],
+            zoom: 16,
+            scrollWheelZoom: false,
+            zoomControl: true
+        });
+
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
+        }).addTo(map);
+
+        var pinIcon = L.divIcon({
+            className: 'gk-leaflet-pin-wrap',
+            html: '<div class="gk-leaflet-pin" aria-hidden="true"><svg width="32" height="40" viewBox="0 0 32 40" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 1C7.716 1 1 7.716 1 16C1 26.5 16 39 16 39C16 39 31 26.5 31 16C31 7.716 24.284 1 16 1Z" fill="#1F653E" stroke="#FFFFFF" stroke-width="2"/><circle cx="16" cy="16" r="5.5" fill="#FFFFFF"/></svg></div>',
+            iconSize: [32, 40],
+            iconAnchor: [16, 40],
+            popupAnchor: [0, -36]
+        });
+
+        var marker = L.marker([coords.lat, coords.lng], {
+            icon: pinIcon,
+            title: name,
+            alt: 'Pin lokasi ' + name
+        }).addTo(map);
+
+        var popupHtml =
+            '<div class="gk-map-popup-title">' + esc(name) + '</div>' +
+            '<div class="gk-map-popup-addr">' + esc(address) + '</div>' +
+            '<a class="gk-map-popup-link" href="' + esc(mapsUrl) + '" target="_blank" rel="noopener noreferrer">Buka di Google Maps</a>';
+
+        marker.bindPopup(popupHtml);
+
+        map.on('click', function () {
+            map.scrollWheelZoom.enable();
+        });
+        map.on('focus', function () {
+            map.scrollWheelZoom.enable();
+        });
+        map.on('mouseout', function () {
+            map.scrollWheelZoom.disable();
+        });
+
+        containerEl._gkLeafletMap = map;
+        activeMaps.push({ el: containerEl, map: map });
+
+        setTimeout(function () {
+            if (containerEl._gkLeafletMap === map) {
+                map.invalidateSize();
+            }
+        }, 150);
+    }
+
     async function hydrateNavbar() {
         var guestEl = document.getElementById('gk-nav-guest');
         var userEl = document.getElementById('gk-nav-user');
@@ -536,6 +729,7 @@
         window._gkBootstrapped = true;
         document.addEventListener('DOMContentLoaded', runPageHooks);
         document.addEventListener('turbo:load', runPageHooks);
+        document.addEventListener('turbo:before-cache', cleanupAllMaps);
     }
 
     window.GK = {
@@ -566,6 +760,8 @@
         getDraft: getDraft,
         setDraft: setDraft,
         getContactSettings: getContactSettings,
+        parseMapCoordinates: parseMapCoordinates,
+        renderLocationMap: renderLocationMap,
         hydrateNavbar: hydrateNavbar,
         markAllNotifRead: markAllNotifRead,
         onPage: onPage

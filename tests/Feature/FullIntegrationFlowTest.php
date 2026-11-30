@@ -277,6 +277,16 @@ class FullIntegrationFlowTest extends TestCase
             $this->get($uri)->assertStatus(200);
         }
 
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertSee('gk-beranda-map')
+            ->assertSee('renderLocationMap');
+
+        $this->get('/kontak')
+            ->assertStatus(200)
+            ->assertSee('gk-k-map')
+            ->assertSee('renderLocationMap');
+
         // Guest redirected away from /admin
         $this->get('/admin')->assertRedirect('/login?redirect=' . urlencode(url('/admin')));
 

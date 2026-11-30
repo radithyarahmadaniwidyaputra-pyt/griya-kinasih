@@ -77,8 +77,8 @@
             <p id="gk-beranda-address" style="margin-top:4px;font-size:13px;line-height:20px;color:#344054">Hubungi pengelola Griya Kinasih untuk informasi properti dan layanan.</p>
             <a href="{{ route('kontak') }}" class="btn-primary" style="text-decoration:none;margin-top:20px;height:40px;padding:0 15px 0 11px">Lihat Kontak <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a>
         </div>
-        <div class="contact-map" id="gk-beranda-map" style="flex:1 1 380px;max-width:546px;height:249px;overflow:hidden">
-            <span style="font-size:16px;font-weight:600;color:#2f7d55">Memuat lokasi...</span>
+        <div class="contact-map" id="gk-beranda-map" style="flex:1 1 380px;max-width:546px;height:280px">
+            <span style="font-size:14px;font-weight:600;color:#1f653e">Memuat peta lokasi...</span>
         </div>
     </div>
 </section>
@@ -135,11 +135,7 @@
             addrEl.textContent = contact.contact_address;
         }
         if (mapEl) {
-            if (contact.maps_url) {
-                mapEl.innerHTML = '<div style="text-align:center;padding:24px"><div style="font-size:15px;font-weight:600;color:#1f653e;margin-bottom:8px">' + GK.esc(contact.contact_name || 'Griya Kinasih') + '</div><p style="font-size:12px;color:#475467;margin-bottom:14px">' + GK.esc(contact.contact_address || '') + '</p><a href="' + GK.esc(contact.maps_url) + '" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;height:38px;padding:0 16px;font-size:13px">Buka di Google Maps</a></div>';
-            } else {
-                mapEl.innerHTML = '<span style="font-size:14px;color:#475467">Lokasi tersedia di halaman Kontak</span>';
-            }
+            GK.renderLocationMap(mapEl, contact);
         }
     });
 })();

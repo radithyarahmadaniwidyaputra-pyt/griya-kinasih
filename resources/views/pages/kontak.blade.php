@@ -20,8 +20,8 @@
                 Hubungi via WhatsApp
             </a>
         </div>
-        <div class="contact-map" id="gk-k-map" style="padding:24px;text-align:center">
-            <span style="font-size:16px;font-weight:600;color:#2f7d55">Memuat peta lokasi...</span>
+        <div class="contact-map" id="gk-k-map" style="min-height:320px">
+            <span style="font-size:14px;font-weight:600;color:#1f653e">Memuat peta lokasi...</span>
         </div>
     </div>
 </section>
@@ -45,10 +45,8 @@
         }
 
         var mapEl = document.getElementById('gk-k-map');
-        if (d.maps_url) {
-            mapEl.innerHTML = '<div><div style="font-size:16px;font-weight:600;color:#1f653e;margin-bottom:8px">' + GK.esc(d.contact_name || 'Griya Kinasih') + '</div><p style="font-size:13px;color:#475467;margin-bottom:16px;max-width:360px">' + GK.esc(d.contact_address || '') + '</p><a href="' + GK.esc(d.maps_url) + '" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;height:40px;padding:0 18px">Buka Lokasi di Google Maps</a></div>';
-        } else {
-            mapEl.innerHTML = '<span style="font-size:14px;color:#475467">Link peta belum diatur oleh admin.</span>';
+        if (mapEl) {
+            GK.renderLocationMap(mapEl, d);
         }
     });
 })();
