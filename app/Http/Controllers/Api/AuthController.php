@@ -10,18 +10,13 @@ use App\Http\Resources\Api\AuthResource;
 use App\Models\User;
 use Google\Client as GoogleClient;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
     public function googleLogin(GoogleAuthRequest $request)
     {
-        $client = new GoogleClient([
-            'client_id' => config('services.google.client_id'),
-        ]);
-
-        $payload = $client->verifyIdToken($request->token);
+        $payload = $this->verifyGoogleIdToken($request->token);
 
         if (
             !$payload ||
@@ -66,30 +61,16 @@ class AuthController extends Controller
         );
     }
 
-    public function login(Request $request)
+    protected function verifyGoogleIdToken(string $token): ?array
     {
-        $validated = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
+        $client = new GoogleClient([
+            'client_id' => config('services.google.client_id'),
         ]);
 
-        $user = User::where('email', $validated['email'])->first();
+        $payload = $client->verifyIdToken($token);
 
-        if (!$user || $user->password === '-' || !Hash::check($validated['password'], $user->password)) {
-            return ApiResponse::error('Email atau password salah.', null, 401);
-        }
-
-        $apiToken = $user->createToken('api_access_token')->plainTextToken;
-
-        return ApiResponse::success(
-            'Autentikasi berhasil.',
-            new AuthResource([
-                'user' => $user,
-                'apiToken' => $apiToken,
-            ])
-        );
+        return is_array($payload) ? $payload : null;
     }
-
 
     public function logout(Request $request)
     {

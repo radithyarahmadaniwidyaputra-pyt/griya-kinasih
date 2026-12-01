@@ -35,18 +35,25 @@ class FullIntegrationFlowTest extends TestCase
         $this->tenant = User::where('email', 'penyewa@griyakinasih.com')->firstOrFail();
     }
 
-    public function test_email_password_login_and_session_sync(): void
+    public function test_google_only_login_page_and_session_sync(): void
     {
-        $res = $this->postJson('/api/auth/login', [
+        $page = $this->get('/login');
+        $page->assertStatus(200)
+            ->assertSee('Login ke Griya Kinasih')
+            ->assertSee('gk-google-btn-wrap')
+            ->assertDontSee('gk-email-login-form')
+            ->assertDontSee('atau masuk dengan email')
+            ->assertDontSee('gk-login-email')
+            ->assertDontSee('gk-login-password');
+
+        // Email+password API endpoint is disabled per client Google-only requirement
+        $removed = $this->postJson('/api/auth/login', [
             'email' => 'admin@griyakinasih.com',
             'password' => 'password',
         ]);
+        $this->assertTrue(in_array($removed->status(), [404, 405], true));
 
-        $res->assertStatus(200)
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.user.role', 'admin');
-
-        $token = $res->json('data.token');
+        $token = $this->admin->createToken('api_access_token')->plainTextToken;
         $this->assertNotEmpty($token);
 
         $sync = $this->withHeaders(['Authorization' => "Bearer {$token}"])
@@ -54,12 +61,6 @@ class FullIntegrationFlowTest extends TestCase
         $sync->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonPath('user.email', 'admin@griyakinasih.com');
-
-        $bad = $this->postJson('/api/auth/login', [
-            'email' => 'admin@griyakinasih.com',
-            'password' => 'wrong-pass',
-        ]);
-        $bad->assertStatus(401)->assertJsonPath('success', false);
     }
 
     public function test_admin_property_crud_with_image_and_delete_protection(): void
@@ -316,12 +317,7 @@ class FullIntegrationFlowTest extends TestCase
 
     public function test_web_logout_invalidates_session_without_transient_token_error(): void
     {
-        $res = $this->postJson('/api/auth/login', [
-            'email' => 'admin@griyakinasih.com',
-            'password' => 'password',
-        ])->assertStatus(200);
-
-        $token = $res->json('data.token');
+        $token = $this->admin->createToken('api_access_token')->plainTextToken;
 
         $this->withHeaders(['Authorization' => "Bearer {$token}"])
             ->postJson('/auth/session-sync')

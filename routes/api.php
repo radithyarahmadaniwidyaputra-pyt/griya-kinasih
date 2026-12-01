@@ -14,16 +14,17 @@ use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\SystemNotificationController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\WaitingListController;
+use App\Http\Controllers\Api\WhatsAppVerificationController;
 use Illuminate\Support\Facades\Route;
 
-// AUTHENTICATION
+// AUTHENTICATION (Google Sign-In Only)
 Route::prefix('auth')->group(function () {
     Route::post('/google', [AuthController::class, 'googleLogin']);
-    Route::post('/login', [AuthController::class, 'login']);
 });
 
 // WEBHOOKS
 Route::post('/payments/webhook', [PaymentController::class, 'webhook']);
+Route::post('/whatsapp/webhook', [WhatsAppVerificationController::class, 'webhook']);
 
 // PUBLIC ACCESSIBLE ROUTES (Before Login / Guest Visitors)
 // FACILITY (Public Read)
@@ -49,6 +50,11 @@ Route::middleware('auth:sanctum')->group(function () {
     // USER
     Route::get('/profile', [UserController::class, 'show']);
     Route::patch('/profile', [UserController::class, 'update']);
+
+    // WHATSAPP VERIFICATION (OPENWA)
+    Route::get('/whatsapp-verification/status', [WhatsAppVerificationController::class, 'status']);
+    Route::post('/whatsapp-verification/start', [WhatsAppVerificationController::class, 'start']);
+    Route::post('/whatsapp-verification/check', [WhatsAppVerificationController::class, 'check']);
 
     // SYSTEM NOTIFICATIONS (Static route before admin {system_notification} wildcard)
     Route::patch('/system-notifications/read-all', [SystemNotificationController::class, 'markAllAsRead']);

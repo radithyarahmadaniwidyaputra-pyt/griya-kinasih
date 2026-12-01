@@ -1,0 +1,446 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\ActivityType;
+use App\Helpers\ApiResponse;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\Api\UserResource;
+use App\Models\ActivityLog;
+use App\Models\Setting;
+use App\Models\WhatsappVerification;
+use App\Services\WhatsAppService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class WhatsAppVerificationController extends Controller
+{
+    private const MISMATCH_REASON = 'Nomor pengirim atau token tidak cocok. Periksa nomor dan kirim ulang pesan verifikasi.';
+    private const EXPIRED_REASON = 'Token verifikasi sudah kedaluwarsa atau sudah digunakan. Silakan kirim ulang pesan verifikasi.';
+
+    public function start(Request $request): JsonResponse
+    {
+        $rawPhone = $request->input('phone_number');
+        if (!is_string($rawPhone) || trim($rawPhone) === '') {
+            return ApiResponse::error(
+                'Nomor WhatsApp wajib diisi.',
+                ['phone_number' => ['Nomor WhatsApp wajib diisi.']],
+                422
+            );
+        }
+
+        $normalized = WhatsAppService::normalizeIndonesianPhone($rawPhone);
+        if (!$normalized) {
+            return ApiResponse::error(
+                'Format nomor tidak valid. Gunakan 08 diikuti 8-11 digit.',
+                ['phone_number' => ['Format nomor tidak valid. Gunakan 08 diikuti 8-11 digit.']],
+                422
+            );
+        }
+
+        $user = $request->user();
+
+        // Batalkan sesi pending sebelumnya milik user agar satu user hanya memiliki 1 sesi aktif
+        WhatsappVerification::where('user_id', $user->id)
+            ->where('status', 'pending')
+            ->update(['status' => 'superseded']);
+
+        $token = $this->generateUniqueToken();
+        $verification = WhatsappVerification::create([
+            'user_id' => $user->id,
+            'phone_number' => $normalized['display'],
+            'chat_id' => $normalized['chat_id'],
+            'token' => $token,
+            'status' => 'pending',
+            'expires_at' => now()->addMinutes(15),
+        ]);
+
+        return ApiResponse::success(
+            'Sesi verifikasi WhatsApp berhasil dibuat.',
+            array_merge($this->formatVerificationPayload($verification), [
+                'openwa_status' => WhatsAppService::checkStatus(),
+            ])
+        );
+    }
+
+    public function status(Request $request): JsonResponse
+    {
+        $user = $request->user()->fresh();
+        $verification = WhatsappVerification::where('user_id', $user->id)
+            ->orderByDesc('created_at')
+            ->first();
+
+        if ($verification && $verification->status === 'pending' && $verification->isExpired()) {
+            $verification->update([
+                'status' => 'expired',
+                'failure_code' => 'expired',
+                'failure_reason' => 'Token verifikasi sudah kedaluwarsa. Silakan kirim ulang pesan verifikasi.',
+            ]);
+            $verification->refresh();
+        }
+
+        return ApiResponse::success('Status verifikasi WhatsApp berhasil diambil.', [
+            'user' => new UserResource($user),
+            'is_whatsapp_verified' => $user->isWhatsappVerified(),
+            'verification' => $verification ? $this->formatVerificationPayload($verification) : null,
+            'openwa_status' => WhatsAppService::checkStatus(),
+        ]);
+    }
+
+    public function check(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $verificationId = $request->input('verification_id');
+
+        $query = WhatsappVerification::where('user_id', $user->id)->orderByDesc('created_at');
+        if (is_string($verificationId) && $verificationId !== '') {
+            $query->where('id', $verificationId);
+        }
+        $verification = $query->first();
+
+        if (!$verification) {
+            if ($user->isWhatsappVerified()) {
+                return ApiResponse::success('Nomor WhatsApp sudah terverifikasi.', [
+                    'status' => 'verified',
+                    'raw_status' => 'verified',
+                    'message_received' => true,
+                    'hint_message' => 'Nomor WhatsApp Anda sudah terverifikasi.',
+                    'failure_code' => null,
+                    'failure_reason' => null,
+                    'verification' => null,
+                    'user' => new UserResource($user->fresh()),
+                    'openwa_reachable' => null,
+                ]);
+            }
+
+            return ApiResponse::error('Sesi verifikasi WhatsApp tidak ditemukan.', null, 404);
+        }
+
+        $openwaReachable = null;
+
+        if ($verification->status === 'pending' && $verification->isExpired()) {
+            $verification->update([
+                'status' => 'expired',
+                'failure_code' => 'expired',
+                'failure_reason' => self::EXPIRED_REASON,
+            ]);
+            $verification->refresh();
+        } elseif ($verification->status === 'pending') {
+            $pollResult = WhatsAppService::fetchIncomingMessagesForChat($verification->chat_id);
+            $openwaReachable = $pollResult['reachable'];
+
+            $cutoffTimestamp = $verification->created_at
+                ? $verification->created_at->copy()->subMinute()->timestamp
+                : 0;
+
+            foreach ($pollResult['messages'] as $msg) {
+                $msgTs = $msg['timestamp'] ?? null;
+                if ($msgTs !== null && $msgTs > 0 && $msgTs < $cutoffTimestamp) {
+                    continue;
+                }
+                $sender = $msg['from'] !== '' ? $msg['from'] : $verification->chat_id;
+                $outcome = $this->processIncomingMessage($sender, $msg['body']);
+                if (in_array($outcome['outcome'], ['verified', 'failed'], true)) {
+                    break;
+                }
+            }
+
+            $verification->refresh();
+        }
+
+        $user = $user->fresh();
+        $rawStatus = $verification->status;
+        $uiStatus = match ($rawStatus) {
+            'verified' => 'verified',
+            'failed', 'expired' => 'failed',
+            default => 'pending',
+        };
+
+        $hintMessage = match ($uiStatus) {
+            'verified' => 'Nomor WhatsApp Anda berhasil diverifikasi.',
+            'failed' => $verification->failure_reason ?: self::MISMATCH_REASON,
+            default => 'Belum ada pesan diterima.',
+        };
+
+        return ApiResponse::success('Pemeriksaan status verifikasi selesai.', [
+            'status' => $uiStatus,
+            'raw_status' => $rawStatus,
+            'message_received' => $uiStatus !== 'pending',
+            'hint_message' => $hintMessage,
+            'failure_code' => $verification->failure_code,
+            'failure_reason' => $verification->failure_reason,
+            'verification' => $this->formatVerificationPayload($verification),
+            'user' => new UserResource($user),
+            'openwa_reachable' => $openwaReachable,
+        ]);
+    }
+
+    public function webhook(Request $request): JsonResponse
+    {
+        $configuredKey = (string) (Setting::get('openwa_api_key', config('services.openwa.key')) ?? '');
+        if ($configuredKey !== '') {
+            $providedKey = (string) (
+                $request->header('X-API-Key')
+                ?? $request->header('api_key')
+                ?? $request->bearerToken()
+                ?? $request->input('api_key')
+                ?? $request->query('api_key')
+                ?? ''
+            );
+
+            if ($providedKey === '' || !hash_equals($configuredKey, $providedKey)) {
+                return ApiResponse::error('Kunci API OpenWA tidak valid.', null, 401);
+            }
+        }
+
+        $payload = $request->all();
+        $data = (isset($payload['data']) && is_array($payload['data']))
+            ? $payload['data']
+            : ((isset($payload['payload']) && is_array($payload['payload'])) ? $payload['payload'] : $payload);
+
+        $fromMe = $data['fromMe'] ?? $payload['fromMe'] ?? false;
+        if (filter_var($fromMe, FILTER_VALIDATE_BOOLEAN)) {
+            return ApiResponse::success('Pesan keluar diabaikan.', ['outcome' => 'ignored', 'reason' => 'from_me']);
+        }
+
+        $sender = (string) (
+            $data['from']
+            ?? ($data['sender']['id'] ?? null)
+            ?? $data['sender']
+            ?? $data['chatId']
+            ?? $payload['from']
+            ?? $payload['sender']
+            ?? $payload['chatId']
+            ?? ''
+        );
+
+        if ($sender === '' || str_contains($sender, '@g.us')) {
+            return ApiResponse::success('Pesan tanpa pengirim pribadi diabaikan.', ['outcome' => 'ignored', 'reason' => 'invalid_sender']);
+        }
+
+        $body = (string) (
+            $data['body']
+            ?? $data['content']
+            ?? $data['text']
+            ?? $data['message']
+            ?? $payload['body']
+            ?? $payload['content']
+            ?? $payload['text']
+            ?? $payload['message']
+            ?? ''
+        );
+
+        if (trim($body) === '') {
+            return ApiResponse::success('Pesan kosong diabaikan.', ['outcome' => 'ignored', 'reason' => 'empty_body']);
+        }
+
+        $result = $this->processIncomingMessage($sender, $body);
+
+        return ApiResponse::success('Webhook OpenWA diproses.', $result);
+    }
+
+    private function processIncomingMessage(string $senderRaw, string $body): array
+    {
+        $senderDigits = WhatsAppService::normalizeChatIdToDigits($senderRaw);
+        $token = $this->extractToken($body);
+
+        if ($token !== null) {
+            $verification = WhatsappVerification::where('token', $token)->first();
+
+            if ($verification) {
+                if (in_array($verification->status, ['verified', 'superseded'], true)) {
+                    $this->sendReplySafe(
+                        $senderRaw,
+                        'Kode verifikasi ini sudah digunakan atau tidak lagi aktif. Silakan minta kode baru di halaman verifikasi Griya Kinasih.'
+                    );
+
+                    return [
+                        'outcome' => 'ignored',
+                        'reason' => 'already_used',
+                        'verification_id' => $verification->id,
+                    ];
+                }
+
+                if ($verification->status === 'expired' || $verification->isExpired()) {
+                    $verification->update([
+                        'status' => 'expired',
+                        'failure_code' => 'expired',
+                        'failure_reason' => self::EXPIRED_REASON,
+                        'sender_chat_id' => $senderRaw,
+                        'received_message' => $body,
+                    ]);
+
+                    $this->sendReplySafe(
+                        $senderRaw,
+                        'Kode verifikasi Anda sudah kedaluwarsa. Silakan tekan Coba Lagi pada halaman verifikasi Griya Kinasih.'
+                    );
+
+                    return [
+                        'outcome' => 'failed',
+                        'reason' => 'expired',
+                        'verification_id' => $verification->id,
+                    ];
+                }
+
+                $expectedDigits = WhatsAppService::normalizeChatIdToDigits($verification->chat_id);
+                if ($senderDigits === null || $expectedDigits === null || $senderDigits !== $expectedDigits) {
+                    $verification->update([
+                        'status' => 'failed',
+                        'failure_code' => 'mismatch',
+                        'failure_reason' => self::MISMATCH_REASON,
+                        'sender_chat_id' => $senderRaw,
+                        'received_message' => $body,
+                    ]);
+
+                    $this->sendReplySafe(
+                        $senderRaw,
+                        'Verifikasi gagal: nomor WhatsApp pengirim tidak cocok dengan nomor yang didaftarkan pada akun Griya Kinasih.'
+                    );
+
+                    return [
+                        'outcome' => 'failed',
+                        'reason' => 'mismatch',
+                        'verification_id' => $verification->id,
+                    ];
+                }
+
+                DB::transaction(function () use ($verification, $senderRaw, $body) {
+                    $verification->update([
+                        'status' => 'verified',
+                        'failure_code' => null,
+                        'failure_reason' => null,
+                        'sender_chat_id' => $senderRaw,
+                        'received_message' => $body,
+                        'verified_at' => now(),
+                    ]);
+
+                    $user = $verification->user;
+                    if ($user) {
+                        $user->update([
+                            'phone_number' => $verification->phone_number,
+                            'phone_verified_at' => now(),
+                        ]);
+                    }
+                });
+
+                ActivityLog::log(
+                    ActivityType::USER,
+                    'Nomor WhatsApp pengguna diverifikasi.',
+                    "Nomor {$verification->phone_number} berhasil diverifikasi melalui OpenWA untuk user {$verification->user_id}."
+                );
+
+                $this->sendReplySafe(
+                    $verification->phone_number,
+                    "Nomor WhatsApp Anda ({$verification->phone_number}) berhasil diverifikasi di Griya Kinasih. Silakan kembali ke website untuk melanjutkan."
+                );
+
+                return [
+                    'outcome' => 'verified',
+                    'verification_id' => $verification->id,
+                    'phone_number' => $verification->phone_number,
+                ];
+            }
+        }
+
+        // Token tidak ditemukan di DB: cek apakah pengirim memiliki sesi pending dan mengirim pesan format verifikasi
+        if ($senderDigits !== null && (stripos($body, 'GK-') !== false || stripos($body, 'kode verifikasi') !== false)) {
+            $pendingBySender = WhatsappVerification::where('chat_id', $senderDigits . '@c.us')
+                ->where('status', 'pending')
+                ->orderByDesc('created_at')
+                ->first();
+
+            if ($pendingBySender) {
+                $pendingBySender->update([
+                    'status' => 'failed',
+                    'failure_code' => 'mismatch',
+                    'failure_reason' => self::MISMATCH_REASON,
+                    'sender_chat_id' => $senderRaw,
+                    'received_message' => $body,
+                ]);
+
+                $this->sendReplySafe(
+                    $senderRaw,
+                    'Verifikasi gagal: kode verifikasi tidak cocok. Silakan kirim ulang pesan dari halaman verifikasi Griya Kinasih.'
+                );
+
+                return [
+                    'outcome' => 'failed',
+                    'reason' => 'mismatch',
+                    'verification_id' => $pendingBySender->id,
+                ];
+            }
+        }
+
+        return [
+            'outcome' => 'ignored',
+            'reason' => 'no_matching_session',
+        ];
+    }
+
+    private function extractToken(string $body): ?string
+    {
+        if (preg_match('/\b(GK-[A-Z0-9]{4}-[A-Z0-9]{4})\b/i', $body, $matches)) {
+            return strtoupper($matches[1]);
+        }
+
+        if (preg_match('/\b(GK-[A-Z0-9\-]{4,20})\b/i', $body, $matches)) {
+            return strtoupper($matches[1]);
+        }
+
+        return null;
+    }
+
+    private function generateUniqueToken(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $maxIndex = strlen($alphabet) - 1;
+
+        do {
+            $part1 = '';
+            $part2 = '';
+            for ($i = 0; $i < 4; $i++) {
+                $part1 .= $alphabet[random_int(0, $maxIndex)];
+                $part2 .= $alphabet[random_int(0, $maxIndex)];
+            }
+            $token = "GK-{$part1}-{$part2}";
+        } while (WhatsappVerification::where('token', $token)->exists());
+
+        return $token;
+    }
+
+    private function formatVerificationPayload(WhatsappVerification $verification): array
+    {
+        $botNumber = WhatsAppService::getBotNumber();
+
+        return [
+            'verification_id' => $verification->id,
+            'status' => $verification->status,
+            'phone_number' => $verification->phone_number,
+            'chat_id' => $verification->chat_id,
+            'token' => $verification->token,
+            'bot_number' => $botNumber,
+            'message_text' => WhatsAppService::buildVerificationMessage($verification->phone_number, $verification->token),
+            'wa_url' => WhatsAppService::buildVerificationUrl($verification->phone_number, $verification->token),
+            'failure_code' => $verification->failure_code,
+            'failure_reason' => $verification->failure_reason,
+            'expires_at' => $verification->expires_at?->toIso8601String(),
+            'verified_at' => $verification->verified_at?->toIso8601String(),
+        ];
+    }
+
+    private function sendReplySafe(string $target, string $message): void
+    {
+        $enabled = Setting::get('openwa_enabled', config('services.openwa.enabled', 'true'));
+        if (filter_var($enabled, FILTER_VALIDATE_BOOLEAN) === false) {
+            return;
+        }
+
+        $status = WhatsAppService::checkStatus();
+        if (empty($status['server_reachable'])) {
+            return;
+        }
+
+        WhatsAppService::sendMessage($target, $message);
+    }
+}

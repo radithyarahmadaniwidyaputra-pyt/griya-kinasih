@@ -22,7 +22,13 @@ class UserController extends Controller
     public function update(UpdateProfileRequest $request)
     {
         $user = $request->user();
-        $user->update($request->validated());
+        $data = $request->validated();
+
+        if (array_key_exists('phone_number', $data) && $data['phone_number'] !== $user->phone_number) {
+            $data['phone_verified_at'] = null;
+        }
+
+        $user->update($data);
 
         return ApiResponse::success(
             'Data user berhasil diperbarui.',

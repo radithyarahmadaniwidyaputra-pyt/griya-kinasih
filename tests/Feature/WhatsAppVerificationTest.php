@@ -1,0 +1,229 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Role;
+use App\Models\Setting;
+use App\Models\User;
+use App\Models\WhatsappVerification;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class WhatsAppVerificationTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    protected User $unverifiedUser;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->unverifiedUser = User::create([
+            'name' => 'Google User Baru',
+            'email' => 'google.baru.' . uniqid() . '@gmail.com',
+            'google_id' => 'gid-' . uniqid(),
+            'phone_number' => null,
+            'phone_verified_at' => null,
+            'role' => Role::USER,
+        ]);
+
+        Setting::updateOrCreate(
+            ['key' => 'openwa_api_key'],
+            ['value' => 'test-openwa-key', 'group' => 'whatsapp', 'is_public' => false]
+        );
+        Setting::updateOrCreate(
+            ['key' => 'openwa_enabled'],
+            ['value' => 'true', 'group' => 'whatsapp', 'is_public' => false]
+        );
+        Setting::updateOrCreate(
+            ['key' => 'openwa_bot_number'],
+            ['value' => '6287869222283', 'group' => 'whatsapp', 'is_public' => false]
+        );
+    }
+
+    public function test_verification_page_renders_and_validates_phone_formats(): void
+    {
+        $this->get('/verifikasi-whatsapp')
+            ->assertStatus(200)
+            ->assertSee('Verifikasi Nomor WhatsApp')
+            ->assertSee('Verifikasi melalui WhatsApp');
+
+        // Empty phone
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '   '])
+            ->assertStatus(422)
+            ->assertJsonPath('data.phone_number.0', 'Nomor WhatsApp wajib diisi.');
+
+        // Too short / invalid format
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '08123'])
+            ->assertStatus(422)
+            ->assertJsonPath('data.phone_number.0', 'Format nomor tidak valid. Gunakan 08 diikuti 8-11 digit.');
+
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '1234567890'])
+            ->assertStatus(422);
+
+        // Valid 08 format & +62 format
+        Http::fake([
+            '*/health' => Http::response(['connected' => true, 'session' => ['state' => 'READY', 'ready' => true]], 200),
+        ]);
+
+        $start1 = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '+62 812-3456-7890']);
+
+        $start1->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.phone_number', '081234567890')
+            ->assertJsonPath('data.chat_id', '6281234567890@c.us')
+            ->assertJsonPath('data.status', 'pending');
+
+        $token = $start1->json('data.token');
+        $this->assertMatchesRegularExpression('/^GK-[A-Z0-9]{4}-[A-Z0-9]{4}$/', $token);
+        $this->assertStringContainsString('https://wa.me/6287869222283?text=', (string) $start1->json('data.wa_url'));
+        $this->assertStringContainsString($token, (string) $start1->json('data.message_text'));
+    }
+
+    public function test_openwa_webhook_authentication_and_successful_verification(): void
+    {
+        Http::fake([
+            '*/health' => Http::response(['connected' => true, 'session' => ['state' => 'READY', 'ready' => true]], 200),
+            '*/api/messages/sendText' => Http::response(['success' => true], 200),
+        ]);
+
+        $start = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '081234567890'])
+            ->assertStatus(200);
+
+        $token = $start->json('data.token');
+        $messageText = $start->json('data.message_text');
+
+        // Wrong OpenWA API key rejected
+        $this->postJson('/api/whatsapp/webhook', [
+            'from' => '6281234567890@c.us',
+            'body' => $messageText,
+        ], ['X-API-Key' => 'wrong-key'])->assertStatus(401);
+
+        // Valid OpenWA webhook verifies user and triggers confirmation message
+        $webhook = $this->postJson('/api/whatsapp/webhook', [
+            'from' => '6281234567890@c.us',
+            'body' => $messageText,
+        ], ['X-API-Key' => 'test-openwa-key']);
+
+        $webhook->assertStatus(200)
+            ->assertJsonPath('data.outcome', 'verified')
+            ->assertJsonPath('data.phone_number', '081234567890');
+
+        $this->unverifiedUser->refresh();
+        $this->assertEquals('081234567890', $this->unverifiedUser->phone_number);
+        $this->assertNotNull($this->unverifiedUser->phone_verified_at);
+        $this->assertTrue($this->unverifiedUser->isWhatsappVerified());
+
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->getJson('/api/whatsapp-verification/status')
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_whatsapp_verified', true)
+            ->assertJsonPath('data.user.is_whatsapp_verified', true);
+
+        Http::assertSent(function ($request) use ($token) {
+            return str_contains($request->url(), '/api/messages/sendText')
+                && $request['to'] === '6281234567890@c.us'
+                && str_contains((string) $request['content'], 'berhasil diverifikasi')
+                && !str_contains((string) $request['content'], $token);
+        });
+    }
+
+    public function test_openwa_webhook_mismatch_and_expired_token_failures(): void
+    {
+        Http::fake([
+            '*/health' => Http::response(['connected' => true, 'session' => ['state' => 'READY', 'ready' => true]], 200),
+            '*/api/messages/sendText' => Http::response(['success' => true], 200),
+        ]);
+
+        $start = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '081234567890'])
+            ->assertStatus(200);
+
+        $verificationId = $start->json('data.verification_id');
+        $messageText = $start->json('data.message_text');
+
+        // Different sender triggers mismatch failure
+        $this->postJson('/api/whatsapp/webhook', [
+            'from' => '6289999999999@c.us',
+            'body' => $messageText,
+        ], ['X-API-Key' => 'test-openwa-key'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.outcome', 'failed')
+            ->assertJsonPath('data.reason', 'mismatch');
+
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/check', ['verification_id' => $verificationId])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.failure_code', 'mismatch');
+
+        $this->assertFalse($this->unverifiedUser->fresh()->isWhatsappVerified());
+
+        // New attempt that expires before check
+        $start2 = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '081234567890'])
+            ->assertStatus(200);
+        $v2 = WhatsappVerification::findOrFail($start2->json('data.verification_id'));
+        $v2->update(['expires_at' => now()->subMinute()]);
+
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/check', ['verification_id' => $v2->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.failure_code', 'expired');
+    }
+
+    public function test_openwa_active_pull_polling_verifies_without_webhook(): void
+    {
+        Http::fake(function ($request) {
+            $url = $request->url();
+            if (str_contains($url, '/health')) {
+                return Http::response(['connected' => true, 'session' => ['state' => 'READY', 'ready' => true]], 200);
+            }
+            if (str_contains($url, '/getAllMessagesInChat')) {
+                $token = WhatsappVerification::where('user_id', $this->unverifiedUser->id)
+                    ->where('status', 'pending')
+                    ->value('token');
+
+                return Http::response([
+                    'response' => [
+                        [
+                            'fromMe' => false,
+                            'from' => '6281234567890@c.us',
+                            'body' => "Kode verifikasi: {$token}",
+                            'timestamp' => now()->timestamp,
+                        ],
+                    ],
+                ], 200);
+            }
+            if (str_contains($url, '/api/messages/sendText')) {
+                return Http::response(['success' => true], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $start = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '081234567890'])
+            ->assertStatus(200);
+
+        $check = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/check', [
+                'verification_id' => $start->json('data.verification_id'),
+            ]);
+
+        $check->assertStatus(200)
+            ->assertJsonPath('data.status', 'verified')
+            ->assertJsonPath('data.user.is_whatsapp_verified', true)
+            ->assertJsonPath('data.user.phone_number', '081234567890');
+
+        $this->assertTrue($this->unverifiedUser->fresh()->isWhatsappVerified());
+    }
+}

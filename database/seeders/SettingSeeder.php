@@ -34,6 +34,7 @@ class SettingSeeder extends Seeder
             ['key' => 'openwa_url', 'value' => env('OPENWA_URL', 'http://localhost:8080'), 'group' => 'whatsapp', 'is_public' => false],
             ['key' => 'openwa_enabled', 'value' => env('OPENWA_ENABLED', 'true'), 'group' => 'whatsapp', 'is_public' => false],
             ['key' => 'openwa_api_key', 'value' => env('OPENWA_API_KEY', ''), 'group' => 'whatsapp', 'is_public' => false],
+            ['key' => 'openwa_bot_number', 'value' => env('OPENWA_BOT_NUMBER', '6287869222283'), 'group' => 'whatsapp', 'is_public' => false],
         ];
 
         foreach ($settings as $setting) {

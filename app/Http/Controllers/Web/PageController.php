@@ -15,6 +15,14 @@ class PageController extends Controller
         return view('pages.beranda');
     }
 
+    public function verifikasiWhatsapp(Request $request)
+    {
+        return view('pages.verifikasi-whatsapp', [
+            'redirectTo' => (string) $request->query('redirect', ''),
+            'changeMode' => $request->boolean('change'),
+        ]);
+    }
+
     public function properti()
     {
         return view('pages.properti');

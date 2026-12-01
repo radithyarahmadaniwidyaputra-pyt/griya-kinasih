@@ -85,9 +85,12 @@
                 <div style="font-size:14px;line-height:22px;font-weight:600;color:#182230;margin-top:18px">Data Penyewa</div>
                 <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px">
                     <label style="flex:1 1 220px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#182230">Nama penyewa<input id="gk-bk-user-name" class="form-input" readonly style="background:#f9fafb"></label>
-                    <label style="flex:1 1 220px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#182230">Nomor telepon (WhatsApp)<input id="gk-bk-user-phone" class="form-input" placeholder="0812xxxxxxxx"></label>
+                    <label style="flex:1 1 220px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#182230">Nomor telepon (WhatsApp)<input id="gk-bk-user-phone" class="form-input" readonly style="background:#f9fafb" placeholder="Terverifikasi via WhatsApp"></label>
                 </div>
-                <div style="font-size:11px;line-height:16px;color:#475467;margin-top:14px">Nama diisi dari profil akun Anda. Jika nomor telepon belum terisi atau berubah, akan otomatis disimpan ke profil Anda.</div>
+                <div style="font-size:11px;line-height:16px;color:#475467;margin-top:14px">
+                    Nama dan nomor WhatsApp diambil dari akun terverifikasi Anda.
+                    <a id="gk-bk-change-wa" href="{{ route('whatsapp.verify', ['change' => 1]) }}" style="color:#1f653e;font-weight:600;text-decoration:none">Ubah nomor via WhatsApp</a>
+                </div>
             </div>
 
             <div class="info-box info-box-green" id="gk-bk-terms-box">
@@ -139,6 +142,17 @@
 
         var p = propRes.data;
         var u = profRes.data;
+
+        if (u.role !== 'admin' && !u.is_whatsapp_verified) {
+            GK.toast('Silakan verifikasi nomor WhatsApp terlebih dahulu sebelum melakukan booking.', 'info');
+            window.location.href = '/verifikasi-whatsapp?redirect=' + encodeURIComponent(window.location.pathname);
+            return;
+        }
+
+        var changeWaEl = document.getElementById('gk-bk-change-wa');
+        if (changeWaEl) {
+            changeWaEl.href = '/verifikasi-whatsapp?change=1&redirect=' + encodeURIComponent(window.location.pathname);
+        }
         var isKos = p.type === 'kos';
         var isAnnual = p.duration === 'tahunan';
         var accent = isKos ? '#1f653e' : '#b64426';
@@ -249,7 +263,7 @@
         });
         renderCal();
 
-        // Duration dropdown (Kos: 1-6 Bulan, Ruko: 1-5 Tahun — matches backend StoreRentalRequest)
+        // Duration dropdown (Kos: 1-6 Bulan, Ruko: 1-5 Tahun - matches backend StoreRentalRequest)
         var selectedCount = 1;
         var durMenu = document.getElementById('gk-bk-dur-menu');
         var durWrap = document.getElementById('gk-bk-dur-wrap');
@@ -287,12 +301,9 @@
         nextBtn.addEventListener('click', async function () {
             var phone = document.getElementById('gk-bk-user-phone').value.trim();
             if (!phone) {
-                GK.toast('Mohon isi nomor telepon WhatsApp terlebih dahulu.', 'error');
+                GK.toast('Nomor WhatsApp Anda belum terverifikasi.', 'error');
+                window.location.href = '/verifikasi-whatsapp?redirect=' + encodeURIComponent(window.location.pathname);
                 return;
-            }
-            if (phone !== (u.phone_number || '')) {
-                var pUpd = await GK.api('/profile', { method: 'PATCH', body: { name: u.name, phone_number: phone } });
-                if (pUpd.ok && pUpd.data) await GK.setSession(GK.getToken(), pUpd.data);
             }
 
             GK.setDraft({

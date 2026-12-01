@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [PageController::class, 'beranda'])->name('beranda');
 
 Route::get('/login', [AuthWebController::class, 'showLogin'])->name('login');
+Route::get('/verifikasi-whatsapp', [PageController::class, 'verifikasiWhatsapp'])->name('whatsapp.verify');
 Route::post('/auth/session-sync', [AuthWebController::class, 'syncSession'])->name('auth.session-sync');
 Route::post('/logout', [AuthWebController::class, 'logout'])->name('logout');
 

@@ -50,6 +50,7 @@ return [
         'url' => env('OPENWA_URL', 'http://localhost:8080'),
         'key' => env('OPENWA_API_KEY'),
         'enabled' => env('OPENWA_ENABLED', true),
+        'bot_number' => env('OPENWA_BOT_NUMBER', '6287869222283'),
     ],
 
 ];

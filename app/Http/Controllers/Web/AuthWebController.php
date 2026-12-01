@@ -13,13 +13,21 @@ class AuthWebController extends Controller
     public function showLogin(Request $request)
     {
         if (Auth::check()) {
+            $user = Auth::user();
             $redirect = $request->query('redirect');
-            if ($redirect && str_starts_with($redirect, url('/'))) {
-                return redirect()->to($redirect);
+            $safeRedirect = ($redirect && (str_starts_with($redirect, url('/')) || str_starts_with($redirect, '/')))
+                ? $redirect
+                : '';
+
+            if ($user->role === Role::ADMIN) {
+                return $safeRedirect !== '' ? redirect()->to($safeRedirect) : redirect()->route('admin.dashboard');
             }
-            return Auth::user()->role === Role::ADMIN
-                ? redirect()->route('admin.dashboard')
-                : redirect()->route('profil');
+
+            if (!$user->isWhatsappVerified()) {
+                return redirect()->route('whatsapp.verify', $safeRedirect !== '' ? ['redirect' => $safeRedirect] : []);
+            }
+
+            return $safeRedirect !== '' ? redirect()->to($safeRedirect) : redirect()->route('beranda');
         }
 
         return view('pages.login', [
@@ -54,6 +62,9 @@ class AuthWebController extends Controller
             'email' => $user->email,
             'phone' => $user->phone_number,
             'phone_number' => $user->phone_number,
+            'phone_verified_at' => $user->phone_verified_at?->toIso8601String(),
+            'is_whatsapp_verified' => $user->isWhatsappVerified(),
+            'is_profile_complete' => $user->isWhatsappVerified(),
             'role' => $user->role instanceof Role ? $user->role->value : (string) $user->role,
             'initials' => $initials,
         ];

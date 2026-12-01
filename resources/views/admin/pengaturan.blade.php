@@ -102,6 +102,14 @@
                     <label>OpenWA API Key (opsional)</label>
                     <input type="text" id="setting-openwa-key" placeholder="API Key">
                 </div>
+                <div class="settings-field">
+                    <label>Nomor WhatsApp Bot OpenWA</label>
+                    <input type="text" id="setting-openwa-bot-number" placeholder="6287869222283">
+                </div>
+                <div class="settings-field">
+                    <label>Webhook Callback Verifikasi OpenWA</label>
+                    <input type="text" value="{{ url('/api/whatsapp/webhook') }}" readonly style="background:#f9fafb;color:#475467">
+                </div>
                 <div class="toggle-item" style="border-bottom:none;margin-top:8px">
                     <div class="toggle-info"><div class="toggle-label">Aktifkan Open WA</div><div class="toggle-desc">Kirim notifikasi via WhatsApp.</div></div>
                     <div class="toggle-switch" id="toggle-openwa"></div>
@@ -159,6 +167,7 @@
             document.getElementById('setting-maps-url').value = dict.maps_url || '';
             document.getElementById('setting-openwa-url').value = dict.openwa_url || 'http://localhost:8080';
             document.getElementById('setting-openwa-key').value = dict.openwa_api_key || '';
+            document.getElementById('setting-openwa-bot-number').value = dict.openwa_bot_number || '6287869222283';
 
             if (dict.payment_gateway_enabled !== 'false') {
                 document.getElementById('toggle-gateway').classList.add('on');
@@ -225,6 +234,7 @@
                     settings: {
                         openwa_url: document.getElementById('setting-openwa-url').value.trim(),
                         openwa_api_key: document.getElementById('setting-openwa-key').value.trim(),
+                        openwa_bot_number: document.getElementById('setting-openwa-bot-number').value.trim(),
                         openwa_enabled: document.getElementById('toggle-openwa').classList.contains('on') ? 'true' : 'false'
                     }
                 }

@@ -23,6 +23,7 @@ class User extends Authenticatable
         'name',
         'email',
         'phone_number',
+        'phone_verified_at',
         'password',
         'role',
         'google_id',
@@ -41,6 +42,7 @@ class User extends Authenticatable
         return [
             'role' => Role::class,
             'password' => 'hashed',
+            'phone_verified_at' => 'datetime',
         ];
     }
 
@@ -69,5 +71,15 @@ class User extends Authenticatable
     public function systemNotifications(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(SystemNotification::class);
+    }
+
+    public function whatsappVerifications(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WhatsappVerification::class);
+    }
+
+    public function isWhatsappVerified(): bool
+    {
+        return !empty($this->phone_number) && $this->phone_verified_at !== null;
     }
 }
