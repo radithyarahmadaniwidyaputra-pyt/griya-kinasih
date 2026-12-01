@@ -448,7 +448,7 @@
 
         var btnHtml = isAvailable
             ? '<a href="' + detailUrl + '" class="card-btn ' + accent + '" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Lihat Detail</a>'
-            : '<div class="card-btn-split"><a href="' + detailUrl + '" class="card-btn ' + accent + '" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Lihat Detail</a><button type="button" class="card-btn" onclick="GK.joinWaitingList(\'' + esc(p.id) + '\')" style="display:flex;align-items:center;justify-content:center;background:#fff;color:#1f653e;border:1px solid #4f8a68;cursor:pointer">Waiting List</button></div>';
+            : '<div class="card-btn-split"><a href="' + detailUrl + '" class="card-btn ' + accent + '" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Lihat Detail</a><button type="button" class="card-btn card-btn-outline" onclick="GK.joinWaitingList(\'' + esc(p.id) + '\')" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Waiting List</button></div>';
 
         var imgStyle = imgUrl ? 'background-image:url(\'' + esc(imgUrl) + '\');background-size:cover;background-position:center;' : '';
 
@@ -777,9 +777,21 @@
         var waLink = document.getElementById('gk-footer-wa');
         var mailLink = document.getElementById('gk-footer-mail');
         var mapLink = document.getElementById('gk-footer-map');
+        var addrTxt = document.getElementById('gk-footer-addr-text');
+        var waTxt = document.getElementById('gk-footer-wa-text');
+        var mailTxt = document.getElementById('gk-footer-mail-text');
         if (!waLink && !mailLink && !mapLink) return;
 
         var d = await getContactSettings();
+        if (addrTxt) {
+            addrTxt.textContent = d.contact_address || 'Alamat belum diatur';
+        }
+        if (waTxt) {
+            waTxt.textContent = d.contact_phone || '-';
+        }
+        if (mailTxt) {
+            mailTxt.textContent = d.contact_email || '-';
+        }
         if (waLink && d.contact_phone) {
             var digits = String(d.contact_phone).replace(/[^0-9]/g, '');
             if (digits.startsWith('0')) digits = '62' + digits.slice(1);
