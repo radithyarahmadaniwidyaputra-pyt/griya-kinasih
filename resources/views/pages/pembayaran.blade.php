@@ -35,9 +35,12 @@
             </div>
 
             <div class="detail-card" style="padding:22px 21px">
-                <div style="font-size:16px;line-height:24px;font-weight:600;color:#182230">Metode Pembayaran (Midtrans)</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                    <div style="font-size:16px;line-height:24px;font-weight:600;color:#182230">Metode Pembayaran (Midtrans)</div>
+                    <span id="gk-pm-gw-badge" class="badge" style="background:#f3fbf6;color:#1f653e">Memuat...</span>
+                </div>
                 <div style="font-size:13px;line-height:20px;color:#475467;margin-top:10px">Pilih preferensi metode pembayaran lalu klik Bayar Sekarang.</div>
-                <div style="display:flex;flex-direction:column;gap:16px;margin-top:16px" id="gk-pm-methods">
+                <div style="display:flex;flex-direction:column;gap:16px;margin-top:16px" id="gk-pm-methods" role="radiogroup" aria-label="Pilih metode pembayaran">
                     <div class="payment-method selected" data-pref="bank_transfer">
                         <span class="text-kos" style="display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg></span>
                         <div style="flex:1;min-width:0"><div style="font-size:14px;line-height:20px;font-weight:600;color:#182230">Virtual Account</div><div style="font-size:11px;line-height:16px;color:#475467;margin-top:6px">Transfer melalui Virtual Account bank (BCA, BNI, BRI, Mandiri)</div></div>
@@ -53,7 +56,14 @@
                         <div style="flex:1;min-width:0"><div style="font-size:14px;line-height:20px;font-weight:600;color:#182230">E-Wallet</div><div style="font-size:11px;line-height:16px;color:#475467;margin-top:6px">GoPay, OVO, Dana, ShopeePay</div></div>
                         <span class="payment-radio"></span>
                     </div>
+                    <div class="payment-method" data-pref="">
+                        <span class="text-kos" style="display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"></rect><line x1="2" x2="22" y1="10" y2="10"></line></svg></span>
+                        <div style="flex:1;min-width:0"><div style="font-size:14px;line-height:20px;font-weight:600;color:#182230">Semua Metode Midtrans</div><div style="font-size:11px;line-height:16px;color:#475467;margin-top:6px">Pilih Virtual Account, QRIS, E-Wallet, atau Kartu Kredit di Midtrans</div></div>
+                        <span class="payment-radio"></span>
+                    </div>
+                </div>
 
+                <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">
                     <button type="button" id="gk-pm-pay-btn" class="btn-primary btn-lg btn-full bg-kos" style="justify-content:center">Bayar Sekarang</button>
                     <button type="button" id="gk-pm-cancel-btn" class="btn-outline btn-lg btn-full" style="justify-content:center;color:#b42318;border-color:#fecaca">Batalkan Booking</button>
                 </div>
@@ -141,6 +151,17 @@
             return;
         }
 
+        var existingPendingPay = (pendingBill && pendingBill.payments)
+            ? pendingBill.payments.find(function (py) { return py.status === 'menunggu' && py.snap_token && !py.is_simulated; })
+            : null;
+        if (existingPendingPay) {
+            var preSync = await GK.api('/payments/' + encodeURIComponent(existingPendingPay.id) + '/sync', { method: 'POST' });
+            if (preSync.ok && preSync.data && preSync.data.status === 'berhasil') {
+                window.location.href = '/booking/' + encodeURIComponent(r.id) + '/pembayaran/berhasil?payment_id=' + encodeURIComponent(preSync.data.id);
+                return;
+            }
+        }
+
         document.getElementById('gk-pm-rental-id').textContent = r.id;
         document.getElementById('gk-pm-bill-id').textContent = pendingBill ? pendingBill.id : '-';
         document.getElementById('gk-pm-due-text').textContent = pendingBill
@@ -166,18 +187,29 @@
         }
 
         var payPref = 'bank_transfer';
-        document.querySelectorAll('#gk-pm-methods .payment-method').forEach(function (el) {
-            el.addEventListener('click', function () {
-                document.querySelectorAll('#gk-pm-methods .payment-method').forEach(function (m) { m.classList.remove('selected'); });
-                this.classList.add('selected');
-                payPref = this.dataset.pref || 'bank_transfer';
-            });
+        GK.bindPaymentMethods(document.getElementById('gk-pm-methods'), function (pref) {
+            payPref = pref;
         });
 
         var payBtn = document.getElementById('gk-pm-pay-btn');
         payBtn.className = 'btn-primary btn-lg btn-full ' + (isKos ? 'bg-kos' : 'bg-ruko');
         var activePaymentId = null;
         var paySettings = (setRes.ok && setRes.data && setRes.data.dictionary) ? setRes.data.dictionary : {};
+
+        var gwBadge = document.getElementById('gk-pm-gw-badge');
+        if (gwBadge) {
+            if (paySettings.midtrans_configured === 'true') {
+                var isProd = String(paySettings.midtrans_snap_url || '').indexOf('sandbox') === -1;
+                gwBadge.textContent = isProd ? 'Midtrans Aktif' : 'Midtrans Sandbox Aktif';
+                gwBadge.style.background = '#e8f8f0';
+                gwBadge.style.color = '#1f653e';
+                GK.loadMidtransSnap(paySettings.midtrans_client_key, paySettings.midtrans_snap_url).catch(function () {});
+            } else {
+                gwBadge.textContent = 'Mode Simulasi Lokal';
+                gwBadge.style.background = '#fef3c7';
+                gwBadge.style.color = '#92400e';
+            }
+        }
 
         payBtn.addEventListener('click', async function () {
             if (!pendingBill) {
@@ -187,9 +219,13 @@
             payBtn.disabled = true;
             payBtn.textContent = 'Membuat Transaksi...';
 
+            var payBody = payPref
+                ? { bill_id: pendingBill.id, payment_preference: payPref }
+                : { bill_id: pendingBill.id };
+
             var pRes = await GK.api('/payments', {
                 method: 'POST',
-                body: { bill_id: pendingBill.id, payment_preference: payPref }
+                body: payBody
             });
             payBtn.disabled = false;
             payBtn.textContent = 'Bayar Sekarang';
@@ -208,33 +244,20 @@
                 return;
             }
 
-            try {
-                await GK.loadMidtransSnap(paySettings.midtrans_client_key, paySettings.midtrans_snap_url);
-                window.snap.pay(payment.snap_token, {
-                    onSuccess: async function () {
-                        await GK.api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
-                        window.location.href = '/booking/' + encodeURIComponent(r.id) + '/pembayaran/berhasil?payment_id=' + encodeURIComponent(payment.id);
-                    },
-                    onPending: async function () {
-                        await GK.api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
-                        GK.toast('Pembayaran sedang menunggu konfirmasi.', 'info');
-                        window.location.href = '/detail-booking/' + encodeURIComponent(r.id);
-                    },
-                    onError: async function () {
-                        await GK.api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
-                        window.location.href = '/booking/' + encodeURIComponent(r.id) + '/pembayaran/gagal?payment_id=' + encodeURIComponent(payment.id);
-                    },
-                    onClose: function () {
-                        GK.toast('Popup pembayaran ditutup. Anda dapat klik Bayar Sekarang lagi.', 'info');
-                    }
-                });
-            } catch (err) {
-                if (payment.redirect_url) {
-                    window.open(payment.redirect_url, '_blank');
-                } else {
-                    GK.toast('Gagal membuka Midtrans Snap.', 'error');
+            await GK.openMidtransSnap(payment, {
+                clientKey: paySettings.midtrans_client_key,
+                snapUrl: paySettings.midtrans_snap_url,
+                onSuccess: function () {
+                    window.location.href = '/booking/' + encodeURIComponent(r.id) + '/pembayaran/berhasil?payment_id=' + encodeURIComponent(payment.id);
+                },
+                onPending: function () {
+                    GK.toast('Pembayaran sedang menunggu penyelesaian.', 'info');
+                    window.location.href = '/detail-pembayaran/' + encodeURIComponent(payment.id);
+                },
+                onError: function () {
+                    window.location.href = '/booking/' + encodeURIComponent(r.id) + '/pembayaran/gagal?payment_id=' + encodeURIComponent(payment.id);
                 }
-            }
+            });
         });
 
         document.querySelectorAll('.gk-sim-btn').forEach(function (sb) {

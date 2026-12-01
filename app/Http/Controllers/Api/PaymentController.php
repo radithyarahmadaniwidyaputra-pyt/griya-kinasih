@@ -143,10 +143,19 @@ class PaymentController extends Controller
                 'order_id' => $payment->id,
                 'gross_amount' => (int) $bill->amount,
             ],
+            'item_details' => [[
+                'id' => $bill->id,
+                'price' => (int) $bill->amount,
+                'quantity' => 1,
+                'name' => Str::limit('Sewa ' . ($bill->rental->property->name ?? 'Griya Kinasih'), 50, ''),
+            ]],
             'customer_details' => [
                 'first_name' => $bill->rental->user->name,
                 'email' => $bill->rental->user->email,
                 'phone' => $bill->rental->user->phone_number ?? '081234567890',
+            ],
+            'callbacks' => [
+                'finish' => url('/detail-pembayaran/' . $payment->id),
             ],
         ];
 

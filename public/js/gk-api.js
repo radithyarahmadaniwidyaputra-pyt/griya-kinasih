@@ -170,13 +170,31 @@
     }
 
     function loadMidtransSnap(clientKey, snapUrl) {
+        var existing = document.querySelector('script[data-gk-midtrans="1"]');
+        if (existing && clientKey && existing.getAttribute('data-client-key') !== clientKey) {
+            existing.remove();
+            existing = null;
+            snapPromise = null;
+            try { delete window.snap; } catch (e) { window.snap = undefined; }
+        }
         if (window.snap) return Promise.resolve(window.snap);
         if (snapPromise) return snapPromise;
         snapPromise = new Promise(function (resolve, reject) {
-            var existing = document.querySelector('script[data-gk-midtrans="1"]');
+            if (!clientKey) {
+                snapPromise = null;
+                reject(new Error('Midtrans Client Key belum dikonfigurasi.'));
+                return;
+            }
             if (existing) {
+                if (window.snap) {
+                    resolve(window.snap);
+                    return;
+                }
                 existing.addEventListener('load', function () { resolve(window.snap); });
-                existing.addEventListener('error', reject);
+                existing.addEventListener('error', function () {
+                    snapPromise = null;
+                    reject(new Error('Gagal memuat Midtrans Snap JS.'));
+                });
                 return;
             }
             var s = document.createElement('script');
@@ -188,6 +206,86 @@
             document.head.appendChild(s);
         });
         return snapPromise;
+    }
+
+    async function openMidtransSnap(payment, opts) {
+        opts = opts || {};
+        if (!payment || !payment.snap_token) {
+            if (payment && payment.redirect_url) {
+                window.open(payment.redirect_url, '_blank', 'noopener');
+                return true;
+            }
+            toast('Token Midtrans Snap tidak tersedia.', 'error');
+            return false;
+        }
+
+        var clientKey = opts.clientKey;
+        var snapUrl = opts.snapUrl;
+        if (!clientKey || !snapUrl) {
+            var setRes = await api('/settings?group=payment', { clearOn401: false });
+            var dict = (setRes.ok && setRes.data && setRes.data.dictionary) ? setRes.data.dictionary : {};
+            clientKey = clientKey || dict.midtrans_client_key;
+            snapUrl = snapUrl || dict.midtrans_snap_url;
+        }
+
+        try {
+            var snapObj = await loadMidtransSnap(clientKey, snapUrl);
+            snapObj.pay(payment.snap_token, {
+                onSuccess: async function (result) {
+                    var syncRes = await api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
+                    if (typeof opts.onSuccess === 'function') await opts.onSuccess(syncRes, result);
+                },
+                onPending: async function (result) {
+                    var syncRes = await api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
+                    if (typeof opts.onPending === 'function') await opts.onPending(syncRes, result);
+                },
+                onError: async function (result) {
+                    var syncRes = await api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
+                    if (typeof opts.onError === 'function') await opts.onError(syncRes, result);
+                },
+                onClose: function () {
+                    if (typeof opts.onClose === 'function') {
+                        opts.onClose();
+                    } else {
+                        toast('Popup Midtrans ditutup. Anda dapat melanjutkan pembayaran kapan saja.', 'info');
+                    }
+                }
+            });
+            return true;
+        } catch (err) {
+            if (payment.redirect_url) {
+                window.open(payment.redirect_url, '_blank', 'noopener');
+                return true;
+            }
+            toast('Gagal membuka Midtrans Snap.', 'error');
+            return false;
+        }
+    }
+
+    function bindPaymentMethods(containerEl, onSelect) {
+        if (!containerEl) return;
+        var items = Array.prototype.slice.call(containerEl.querySelectorAll('.payment-method'));
+        function selectCard(card) {
+            items.forEach(function (m) {
+                m.classList.remove('selected');
+                m.setAttribute('aria-checked', 'false');
+            });
+            card.classList.add('selected');
+            card.setAttribute('aria-checked', 'true');
+            if (typeof onSelect === 'function') onSelect(card.dataset.pref || '');
+        }
+        items.forEach(function (el) {
+            el.setAttribute('role', 'radio');
+            el.setAttribute('tabindex', '0');
+            el.setAttribute('aria-checked', el.classList.contains('selected') ? 'true' : 'false');
+            el.addEventListener('click', function () { selectCard(el); });
+            el.addEventListener('keydown', function (e) {
+                if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    selectCard(el);
+                }
+            });
+        });
     }
 
     function esc(str) {
@@ -742,6 +840,8 @@
         api: api,
         download: download,
         loadMidtransSnap: loadMidtransSnap,
+        openMidtransSnap: openMidtransSnap,
+        bindPaymentMethods: bindPaymentMethods,
         esc: esc,
         rupiah: rupiah,
         date: date,
