@@ -160,7 +160,17 @@ class PaymentController extends Controller
         }
 
         try {
-            $snap = \Midtrans\Snap::createTransaction($params);
+            try {
+                $snap = \Midtrans\Snap::createTransaction($params);
+            } catch (\Exception $firstEx) {
+                if (isset($params['enabled_payments'])) {
+                    Log::warning('Midtrans enabled_payments fallback triggered: ' . $firstEx->getMessage());
+                    unset($params['enabled_payments']);
+                    $snap = \Midtrans\Snap::createTransaction($params);
+                } else {
+                    throw $firstEx;
+                }
+            }
 
             $payment->update([
                 'snap_token' => $snap->token,
