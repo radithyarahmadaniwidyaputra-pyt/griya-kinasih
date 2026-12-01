@@ -103,12 +103,12 @@
                     <input type="text" id="setting-openwa-key" placeholder="API Key">
                 </div>
                 <div class="settings-field">
-                    <label>Nomor WhatsApp Bot OpenWA</label>
-                    <input type="text" id="setting-openwa-bot-number" placeholder="6287869222283">
+                    <label for="setting-openwa-bot-number">Nomor WhatsApp Bot OpenWA</label>
+                    <input type="text" id="setting-openwa-bot-number" name="openwa_bot_number" placeholder="6285133230617">
                 </div>
                 <div class="settings-field">
-                    <label>Webhook Callback Verifikasi OpenWA</label>
-                    <input type="text" value="{{ url('/api/whatsapp/webhook') }}" readonly style="background:#f9fafb;color:#475467">
+                    <label for="setting-openwa-webhook">Webhook Callback Verifikasi OpenWA</label>
+                    <input type="text" id="setting-openwa-webhook" name="openwa_webhook" value="{{ url('/api/whatsapp/webhook') }}" readonly style="background:#f9fafb;color:#475467">
                 </div>
                 <div class="toggle-item" style="border-bottom:none;margin-top:8px">
                     <div class="toggle-info"><div class="toggle-label">Aktifkan Open WA</div><div class="toggle-desc">Kirim notifikasi via WhatsApp.</div></div>
@@ -167,7 +167,7 @@
             document.getElementById('setting-maps-url').value = dict.maps_url || '';
             document.getElementById('setting-openwa-url').value = dict.openwa_url || 'http://localhost:8080';
             document.getElementById('setting-openwa-key').value = dict.openwa_api_key || '';
-            document.getElementById('setting-openwa-bot-number').value = dict.openwa_bot_number || '6287869222283';
+            document.getElementById('setting-openwa-bot-number').value = dict.openwa_bot_number || '6285133230617';
 
             if (dict.payment_gateway_enabled !== 'false') {
                 document.getElementById('toggle-gateway').classList.add('on');
@@ -249,8 +249,13 @@
             stEl.textContent = 'Memeriksa server Open WA...';
             var r = await GK.api('/settings/whatsapp-status');
             if (r.ok && r.data) {
+                var botNum = r.data.details && r.data.details.bot_number ? (' · Nomor Bot: ' + r.data.details.bot_number) : '';
+                if (r.data.details && r.data.details.bot_number) {
+                    var botInput = document.getElementById('setting-openwa-bot-number');
+                    if (botInput && !botInput.value.trim()) botInput.value = r.data.details.bot_number;
+                }
                 stEl.textContent = r.data.connected
-                    ? 'Terhubung ke Open WA (READY).'
+                    ? ('Terhubung ke Open WA (READY)' + botNum + '.')
                     : ('Server reachable: ' + (r.data.server_reachable ? 'Ya' : 'Tidak') + ' | Status: ' + (r.data.status || r.data.error || 'Terputus'));
             } else {
                 stEl.textContent = GK.firstError(r);

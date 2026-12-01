@@ -39,6 +39,24 @@ class WhatsAppVerificationController extends Controller
             );
         }
 
+        $botNumber = WhatsAppService::getBotNumber();
+        if ($normalized['international'] === $botNumber) {
+            return ApiResponse::error(
+                'Nomor ini adalah nomor bot WhatsApp Griya Kinasih. Gunakan nomor WhatsApp pribadi Anda.',
+                ['phone_number' => ['Nomor ini adalah nomor bot WhatsApp Griya Kinasih. Gunakan nomor WhatsApp pribadi Anda.']],
+                422
+            );
+        }
+
+        $numberStatus = WhatsAppService::checkNumberStatus($normalized['chat_id']);
+        if ($numberStatus !== null && $numberStatus['number_exists'] === false) {
+            return ApiResponse::error(
+                'Nomor tersebut tidak terdaftar di WhatsApp. Periksa kembali nomor Anda.',
+                ['phone_number' => ['Nomor tersebut tidak terdaftar di WhatsApp. Periksa kembali nomor Anda.']],
+                422
+            );
+        }
+
         $user = $request->user();
 
         // Batalkan sesi pending sebelumnya milik user agar satu user hanya memiliki 1 sesi aktif
@@ -140,7 +158,8 @@ class WhatsAppVerificationController extends Controller
                     continue;
                 }
                 $sender = $msg['from'] !== '' ? $msg['from'] : $verification->chat_id;
-                $outcome = $this->processIncomingMessage($sender, $msg['body']);
+                $candidates = $msg['sender_candidates'] ?? [$sender];
+                $outcome = $this->processIncomingMessage($sender, $msg['body'], $candidates);
                 if (in_array($outcome['outcome'], ['verified', 'failed'], true)) {
                     break;
                 }
@@ -195,25 +214,44 @@ class WhatsAppVerificationController extends Controller
         }
 
         $payload = $request->all();
-        $data = (isset($payload['data']) && is_array($payload['data']))
-            ? $payload['data']
-            : ((isset($payload['payload']) && is_array($payload['payload'])) ? $payload['payload'] : $payload);
+
+        // Mendukung OpenWA v5.15+ (payload.message), WAHA (payload), OpenWA legacy (data), dan flat payload
+        if (isset($payload['payload']['message']) && is_array($payload['payload']['message'])) {
+            $data = $payload['payload']['message'];
+        } elseif (isset($payload['data']['message']) && is_array($payload['data']['message'])) {
+            $data = $payload['data']['message'];
+        } elseif (isset($payload['data']) && is_array($payload['data'])) {
+            $data = $payload['data'];
+        } elseif (isset($payload['payload']) && is_array($payload['payload'])) {
+            $data = $payload['payload'];
+        } else {
+            $data = $payload;
+        }
 
         $fromMe = $data['fromMe'] ?? $payload['fromMe'] ?? false;
         if (filter_var($fromMe, FILTER_VALIDATE_BOOLEAN)) {
             return ApiResponse::success('Pesan keluar diabaikan.', ['outcome' => 'ignored', 'reason' => 'from_me']);
         }
 
-        $sender = (string) (
-            $data['from']
-            ?? ($data['sender']['id'] ?? null)
-            ?? $data['sender']
-            ?? $data['chatId']
-            ?? $payload['from']
-            ?? $payload['sender']
-            ?? $payload['chatId']
-            ?? ''
-        );
+        if (!empty($data['isGroupMsg']) || !empty($data['chat']['isGroup'])) {
+            return ApiResponse::success('Pesan grup diabaikan.', ['outcome' => 'ignored', 'reason' => 'group_message']);
+        }
+
+        $senderCandidates = array_values(array_unique(array_filter([
+            is_string($data['from'] ?? null) ? $data['from'] : null,
+            is_string($data['senderId'] ?? null) ? $data['senderId'] : null,
+            is_string($data['sender']['id'] ?? null) ? $data['sender']['id'] : null,
+            is_string($data['sender']['phoneNumber'] ?? null) ? $data['sender']['phoneNumber'] : null,
+            is_string($data['chatId'] ?? null) ? $data['chatId'] : null,
+            is_string($data['chat']['id'] ?? null) ? $data['chat']['id'] : null,
+            is_string($data['chat']['contact']['id'] ?? null) ? $data['chat']['contact']['id'] : null,
+            is_string($data['author'] ?? null) ? $data['author'] : null,
+            is_string($payload['from'] ?? null) ? $payload['from'] : null,
+            is_string($payload['sender'] ?? null) ? $payload['sender'] : null,
+            is_string($payload['chatId'] ?? null) ? $payload['chatId'] : null,
+        ])));
+
+        $sender = (string) ($senderCandidates[0] ?? '');
 
         if ($sender === '' || str_contains($sender, '@g.us')) {
             return ApiResponse::success('Pesan tanpa pengirim pribadi diabaikan.', ['outcome' => 'ignored', 'reason' => 'invalid_sender']);
@@ -235,14 +273,17 @@ class WhatsAppVerificationController extends Controller
             return ApiResponse::success('Pesan kosong diabaikan.', ['outcome' => 'ignored', 'reason' => 'empty_body']);
         }
 
-        $result = $this->processIncomingMessage($sender, $body);
+        $result = $this->processIncomingMessage($sender, $body, $senderCandidates);
 
         return ApiResponse::success('Webhook OpenWA diproses.', $result);
     }
 
-    private function processIncomingMessage(string $senderRaw, string $body): array
+    private function processIncomingMessage(string $senderRaw, string $body, array $senderCandidates = []): array
     {
-        $senderDigits = WhatsAppService::normalizeChatIdToDigits($senderRaw);
+        if (empty($senderCandidates)) {
+            $senderCandidates = [$senderRaw];
+        }
+
         $token = $this->extractToken($body);
 
         if ($token !== null) {
@@ -283,8 +324,7 @@ class WhatsAppVerificationController extends Controller
                     ];
                 }
 
-                $expectedDigits = WhatsAppService::normalizeChatIdToDigits($verification->chat_id);
-                if ($senderDigits === null || $expectedDigits === null || $senderDigits !== $expectedDigits) {
+                if (!$this->isSenderMatching($senderCandidates, $verification->chat_id)) {
                     $verification->update([
                         'status' => 'failed',
                         'failure_code' => 'mismatch',
@@ -331,7 +371,7 @@ class WhatsAppVerificationController extends Controller
                 );
 
                 $this->sendReplySafe(
-                    $verification->phone_number,
+                    $senderRaw,
                     "Nomor WhatsApp Anda ({$verification->phone_number}) berhasil diverifikasi di Griya Kinasih. Silakan kembali ke website untuk melanjutkan."
                 );
 
@@ -344,31 +384,33 @@ class WhatsAppVerificationController extends Controller
         }
 
         // Token tidak ditemukan di DB: cek apakah pengirim memiliki sesi pending dan mengirim pesan format verifikasi
-        if ($senderDigits !== null && (stripos($body, 'GK-') !== false || stripos($body, 'kode verifikasi') !== false)) {
-            $pendingBySender = WhatsappVerification::where('chat_id', $senderDigits . '@c.us')
-                ->where('status', 'pending')
+        if (stripos($body, 'GK-') !== false || stripos($body, 'kode verifikasi') !== false) {
+            $pendingCandidates = WhatsappVerification::where('status', 'pending')
                 ->orderByDesc('created_at')
-                ->first();
+                ->limit(10)
+                ->get();
 
-            if ($pendingBySender) {
-                $pendingBySender->update([
-                    'status' => 'failed',
-                    'failure_code' => 'mismatch',
-                    'failure_reason' => self::MISMATCH_REASON,
-                    'sender_chat_id' => $senderRaw,
-                    'received_message' => $body,
-                ]);
+            foreach ($pendingCandidates as $pendingBySender) {
+                if ($this->isSenderMatching($senderCandidates, $pendingBySender->chat_id)) {
+                    $pendingBySender->update([
+                        'status' => 'failed',
+                        'failure_code' => 'mismatch',
+                        'failure_reason' => self::MISMATCH_REASON,
+                        'sender_chat_id' => $senderRaw,
+                        'received_message' => $body,
+                    ]);
 
-                $this->sendReplySafe(
-                    $senderRaw,
-                    'Verifikasi gagal: kode verifikasi tidak cocok. Silakan kirim ulang pesan dari halaman verifikasi Griya Kinasih.'
-                );
+                    $this->sendReplySafe(
+                        $senderRaw,
+                        'Verifikasi gagal: kode verifikasi tidak cocok. Silakan kirim ulang pesan dari halaman verifikasi Griya Kinasih.'
+                    );
 
-                return [
-                    'outcome' => 'failed',
-                    'reason' => 'mismatch',
-                    'verification_id' => $pendingBySender->id,
-                ];
+                    return [
+                        'outcome' => 'failed',
+                        'reason' => 'mismatch',
+                        'verification_id' => $pendingBySender->id,
+                    ];
+                }
             }
         }
 
@@ -376,6 +418,39 @@ class WhatsAppVerificationController extends Controller
             'outcome' => 'ignored',
             'reason' => 'no_matching_session',
         ];
+    }
+
+    /**
+     * Cocokkan pengirim pesan (format @c.us, @s.whatsapp.net, atau @lid OpenWA v5) dengan chat_id target.
+     */
+    private function isSenderMatching(array $senderCandidates, string $expectedChatId): bool
+    {
+        $expectedDigits = WhatsAppService::normalizeChatIdToDigits($expectedChatId);
+        $lidCandidates = [];
+
+        foreach ($senderCandidates as $candidate) {
+            $trimmed = trim($candidate);
+            if ($trimmed === '') {
+                continue;
+            }
+            if (str_ends_with($trimmed, '@lid')) {
+                $lidCandidates[] = $trimmed;
+                continue;
+            }
+            $digits = WhatsAppService::normalizeChatIdToDigits($trimmed);
+            if ($digits !== null && $expectedDigits !== null && $digits === $expectedDigits) {
+                return true;
+            }
+        }
+
+        if (!empty($lidCandidates)) {
+            $expectedLid = WhatsAppService::resolveLidForChatId($expectedChatId);
+            if ($expectedLid !== null && in_array($expectedLid, $lidCandidates, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function extractToken(string $body): ?string

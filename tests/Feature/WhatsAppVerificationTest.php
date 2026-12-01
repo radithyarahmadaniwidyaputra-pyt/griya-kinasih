@@ -226,4 +226,71 @@ class WhatsAppVerificationTest extends TestCase
 
         $this->assertTrue($this->unverifiedUser->fresh()->isWhatsappVerified());
     }
+
+    public function test_openwa_v5_nested_payload_message_and_lid_sender_resolution(): void
+    {
+        Http::fake(function ($request) {
+            $url = $request->url();
+            if (str_contains($url, '/health')) {
+                return Http::response(['connected' => true, 'session' => ['state' => 'READY', 'ready' => true]], 200);
+            }
+            if (str_contains($url, '/api/session/getHostNumber')) {
+                return Http::response(['success' => true, 'data' => '6285133230617'], 200);
+            }
+            if (str_contains($url, '/api/contacts/checkNumberStatus')) {
+                return Http::response([
+                    'success' => true,
+                    'data' => [
+                        'id' => '110342055170224@lid',
+                        'status' => 200,
+                        'numberExists' => true,
+                        'canReceiveMessage' => true,
+                    ],
+                ], 200);
+            }
+            if (str_contains($url, '/api/messages/sendText')) {
+                return Http::response(['success' => true, 'data' => 'msg-ok'], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        Setting::updateOrCreate(
+            ['key' => 'openwa_bot_number'],
+            ['value' => '6285133230617', 'group' => 'whatsapp', 'is_public' => false]
+        );
+
+        $start = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '087869222283'])
+            ->assertStatus(200);
+
+        $this->assertStringContainsString('https://wa.me/6285133230617?text=', (string) $start->json('data.wa_url'));
+        $messageText = $start->json('data.message_text');
+
+        // Exact OpenWA v5.15.0 webhook envelope with @lid sender
+        $webhook = $this->postJson('/api/whatsapp/webhook?api_key=test-openwa-key', [
+            'webhookId' => 'wh-001',
+            'sessionId' => 'session',
+            'event' => 'message.received',
+            'timestamp' => now()->timestamp * 1000,
+            'payload' => [
+                'ctx' => ['correlationId' => 'corr-1', 'ts' => now()->timestamp * 1000],
+                'message' => [
+                    'id' => 'false_110342055170224@lid_3EB0XYZ',
+                    'from' => '110342055170224@lid',
+                    'senderId' => '110342055170224@lid',
+                    'chatId' => '110342055170224@lid',
+                    'fromMe' => false,
+                    'isGroupMsg' => false,
+                    'body' => $messageText,
+                ],
+            ],
+        ]);
+
+        $webhook->assertStatus(200)
+            ->assertJsonPath('data.outcome', 'verified')
+            ->assertJsonPath('data.phone_number', '087869222283');
+
+        $this->assertTrue($this->unverifiedUser->fresh()->isWhatsappVerified());
+    }
 }

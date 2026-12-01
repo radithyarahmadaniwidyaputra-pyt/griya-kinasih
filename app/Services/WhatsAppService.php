@@ -17,8 +17,8 @@ class WhatsAppService
             return null;
         }
 
-        // Jika sudah mengandung @c.us
-        if (str_contains($phone, '@c.us')) {
+        // Jika sudah mengandung @c.us atau @lid
+        if (str_contains($phone, '@c.us') || str_contains($phone, '@lid')) {
             return trim($phone);
         }
 
@@ -97,11 +97,108 @@ class WhatsAppService
     }
 
     /**
+     * Buat HTTP client standar ke server OpenWA dengan header API Key.
+     */
+    private static function openwaClient(int $timeout = 4): array
+    {
+        $baseUrl = rtrim((string) Setting::get('openwa_url', config('services.openwa.url', 'http://localhost:8080')), '/');
+        $apiKey = Setting::get('openwa_api_key', config('services.openwa.key'));
+
+        $client = Http::timeout($timeout)->acceptJson();
+        if (!empty($apiKey)) {
+            $client = $client->withHeaders([
+                'X-API-Key' => $apiKey,
+                'api_key' => $apiKey,
+            ]);
+        }
+
+        return [$client, $baseUrl];
+    }
+
+    /**
+     * Ambil nomor WhatsApp host yang sedang terhubung langsung dari OpenWA (/api/session/getHostNumber).
+     */
+    public static function fetchConnectedHostNumber(): ?string
+    {
+        $enabled = Setting::get('openwa_enabled', config('services.openwa.enabled', 'true'));
+        if (filter_var($enabled, FILTER_VALIDATE_BOOLEAN) === false) {
+            return null;
+        }
+
+        try {
+            [$client, $baseUrl] = self::openwaClient(2);
+            $response = $client->get("{$baseUrl}/api/session/getHostNumber");
+
+            if ($response->successful()) {
+                $body = $response->json();
+                $raw = is_array($body) ? ($body['data'] ?? $body['response'] ?? null) : null;
+                if (is_string($raw) && !str_starts_with($raw, 'ERROR:')) {
+                    return self::normalizeChatIdToDigits($raw);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Fallback ke setting lokal bila OpenWA tidak terjangkau
+        }
+
+        return null;
+    }
+
+    /**
+     * Periksa status nomor di WhatsApp & dapatkan ID kanonik (@lid / @c.us) dari OpenWA v5.
+     */
+    public static function checkNumberStatus(string $chatId): ?array
+    {
+        $enabled = Setting::get('openwa_enabled', config('services.openwa.enabled', 'true'));
+        if (filter_var($enabled, FILTER_VALIDATE_BOOLEAN) === false) {
+            return null;
+        }
+
+        try {
+            [$client, $baseUrl] = self::openwaClient(3);
+            $response = $client->get("{$baseUrl}/api/contacts/checkNumberStatus", [
+                'contactId' => $chatId,
+            ]);
+
+            if ($response->successful()) {
+                $body = $response->json();
+                $data = is_array($body) ? ($body['data'] ?? $body['response'] ?? null) : null;
+                if (is_array($data)) {
+                    return [
+                        'id' => isset($data['id']) && is_string($data['id']) ? $data['id'] : null,
+                        'number_exists' => isset($data['numberExists']) ? (bool) $data['numberExists'] : null,
+                        'can_receive_message' => isset($data['canReceiveMessage']) ? (bool) $data['canReceiveMessage'] : null,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve ID @lid untuk sebuah Chat ID 628...@c.us melalui OpenWA checkNumberStatus.
+     */
+    public static function resolveLidForChatId(string $chatId): ?string
+    {
+        $info = self::checkNumberStatus($chatId);
+        if (!$info || empty($info['id'])) {
+            return null;
+        }
+
+        return str_ends_with($info['id'], '@lid') ? $info['id'] : null;
+    }
+
+    /**
      * Ambil nomor WhatsApp bot OpenWA dalam format digit internasional (628...).
      */
     public static function getBotNumber(): string
     {
         $raw = Setting::get('openwa_bot_number');
+        if (empty($raw)) {
+            $raw = self::fetchConnectedHostNumber();
+        }
         if (empty($raw)) {
             $raw = config('services.openwa.bot_number');
         }
@@ -109,10 +206,10 @@ class WhatsAppService
             $raw = Setting::get('contact_phone');
         }
         if (empty($raw)) {
-            $raw = '6287869222283';
+            $raw = '6285133230617';
         }
 
-        return self::normalizeChatIdToDigits((string) $raw) ?? '6287869222283';
+        return self::normalizeChatIdToDigits((string) $raw) ?? '6285133230617';
     }
 
     /**
@@ -138,6 +235,7 @@ class WhatsAppService
 
     /**
      * Ambil pesan masuk terbaru dari chat tertentu melalui REST API OpenWA sebagai fallback polling.
+     * Mendukung OpenWA v5 (/api/messages/getAll + resolusi @lid) maupun OpenWA legacy (/getAllMessagesInChat).
      */
     public static function fetchIncomingMessagesForChat(string $chatId): array
     {
@@ -150,61 +248,55 @@ class WhatsAppService
             ];
         }
 
-        $baseUrl = rtrim((string) Setting::get('openwa_url', config('services.openwa.url', 'http://localhost:8080')), '/');
-        $apiKey = Setting::get('openwa_api_key', config('services.openwa.key'));
-
         try {
-            $client = Http::timeout(3)->acceptJson();
-            if (!empty($apiKey)) {
-                $client = $client->withHeaders([
-                    'X-API-Key' => $apiKey,
-                    'api_key' => $apiKey,
-                ]);
+            [$client, $baseUrl] = self::openwaClient(3);
+
+            $candidateChatIds = [$chatId];
+            $resolvedLid = self::resolveLidForChatId($chatId);
+            if ($resolvedLid !== null && $resolvedLid !== $chatId) {
+                $candidateChatIds[] = $resolvedLid;
             }
 
-            $response = $client->post("{$baseUrl}/getAllMessagesInChat", [
-                'args' => [
-                    'chatId' => $chatId,
-                    'includeMe' => false,
-                    'includeNotifications' => false,
-                ],
-            ]);
-
-            if ($response->status() === 404) {
-                $response = $client->get("{$baseUrl}/api/messages", [
-                    'chatId' => $chatId,
-                    'limit' => 15,
-                ]);
-            }
-
-            if ($response->status() === 404) {
-                $response = $client->post("{$baseUrl}/loadAndGetAllMessagesInChat", [
-                    'args' => [
-                        'chatId' => $chatId,
-                        'includeMe' => false,
-                    ],
-                ]);
-            }
-
-            if (!$response->successful()) {
-                return [
-                    'reachable' => true,
-                    'messages' => [],
-                    'error' => 'Status HTTP OpenWA: ' . $response->status(),
-                ];
-            }
-
-            $body = $response->json();
             $rawList = [];
-            if (is_array($body)) {
-                if (isset($body['response']) && is_array($body['response'])) {
-                    $rawList = $body['response'];
-                } elseif (isset($body['data']) && is_array($body['data'])) {
-                    $rawList = $body['data'];
-                } elseif (isset($body['messages']) && is_array($body['messages'])) {
-                    $rawList = $body['messages'];
-                } elseif (array_is_list($body)) {
-                    $rawList = $body;
+            $reachable = false;
+            $lastError = null;
+
+            foreach ($candidateChatIds as $targetChatId) {
+                $response = $client->get("{$baseUrl}/api/messages/getAll", [
+                    'chatId' => $targetChatId,
+                    'includeMe' => 'false',
+                    'includeNotifications' => 'false',
+                ]);
+
+                if ($response->status() === 404) {
+                    $response = $client->post("{$baseUrl}/getAllMessagesInChat", [
+                        'args' => [
+                            'chatId' => $targetChatId,
+                            'includeMe' => false,
+                            'includeNotifications' => false,
+                        ],
+                    ]);
+                }
+
+                if ($response->status() === 404) {
+                    $response = $client->get("{$baseUrl}/api/messages", [
+                        'chatId' => $targetChatId,
+                        'limit' => 15,
+                    ]);
+                }
+
+                if (!$response->successful()) {
+                    $reachable = true;
+                    $lastError = 'Status HTTP OpenWA: ' . $response->status();
+                    continue;
+                }
+
+                $reachable = true;
+                $body = $response->json();
+                $extracted = self::extractMessageArray($body);
+                if (!empty($extracted)) {
+                    $rawList = array_merge($rawList, $extracted);
+                    break;
                 }
             }
 
@@ -220,19 +312,26 @@ class WhatsAppService
                 if (!is_string($text) || trim($text) === '') {
                     continue;
                 }
-                $from = $item['from'] ?? ($item['sender']['id'] ?? ($item['chatId'] ?? $chatId));
+                $from = $item['from'] ?? ($item['senderId'] ?? ($item['sender']['id'] ?? ($item['chatId'] ?? $chatId)));
                 $ts = $item['timestamp'] ?? $item['t'] ?? null;
                 $messages[] = [
                     'from' => (string) $from,
+                    'sender_candidates' => array_values(array_filter([
+                        is_string($item['from'] ?? null) ? $item['from'] : null,
+                        is_string($item['senderId'] ?? null) ? $item['senderId'] : null,
+                        is_string($item['sender']['id'] ?? null) ? $item['sender']['id'] : null,
+                        is_string($item['chatId'] ?? null) ? $item['chatId'] : null,
+                        is_string($item['author'] ?? null) ? $item['author'] : null,
+                    ])),
                     'body' => $text,
                     'timestamp' => is_numeric($ts) ? (int) $ts : null,
                 ];
             }
 
             return [
-                'reachable' => true,
+                'reachable' => $reachable,
                 'messages' => $messages,
-                'error' => null,
+                'error' => empty($messages) ? $lastError : null,
             ];
         } catch (\Throwable $e) {
             return [
@@ -241,6 +340,27 @@ class WhatsAppService
                 'error' => $e->getMessage(),
             ];
         }
+    }
+
+    private static function extractMessageArray(mixed $body): array
+    {
+        if (!is_array($body)) {
+            return [];
+        }
+        if (isset($body['response']) && is_array($body['response'])) {
+            return $body['response'];
+        }
+        if (isset($body['data']) && is_array($body['data'])) {
+            return $body['data'];
+        }
+        if (isset($body['messages']) && is_array($body['messages'])) {
+            return $body['messages'];
+        }
+        if (array_is_list($body)) {
+            return $body;
+        }
+
+        return [];
     }
 
     /**
@@ -258,41 +378,37 @@ class WhatsAppService
             return ['success' => false, 'error' => 'Format nomor telepon tidak valid. Gunakan format misal 081234567890.'];
         }
 
-        $baseUrl = rtrim(Setting::get('openwa_url', config('services.openwa.url', 'http://localhost:8080')), '/');
-        $apiKey = Setting::get('openwa_api_key', config('services.openwa.key'));
-
         try {
-            $client = Http::timeout(5)->acceptJson();
+            [$client, $baseUrl] = self::openwaClient(5);
 
-            if (!empty($apiKey)) {
-                $client = $client->withHeaders([
-                    'X-API-Key' => $apiKey,
-                    'api_key' => $apiKey,
-                ]);
-            }
-
-            $payload = [
+            // Coba endpoint OpenWA v5 /api/messages/sendText terlebih dahulu
+            $response = $client->post("{$baseUrl}/api/messages/sendText", [
                 'to' => $chatId,
                 'content' => $message,
-                'args' => [
-                    'to' => $chatId,
-                    'content' => $message,
-                ],
-            ];
-
-            // Coba endpoint modern /api/messages/sendText terlebih dahulu
-            $response = $client->post("{$baseUrl}/api/messages/sendText", $payload);
+            ]);
 
             if ($response->status() === 404) {
-                $response = $client->post("{$baseUrl}/sendText", $payload);
+                $response = $client->post("{$baseUrl}/sendText", [
+                    'to' => $chatId,
+                    'content' => $message,
+                    'args' => [
+                        'to' => $chatId,
+                        'content' => $message,
+                    ],
+                ]);
             }
 
             $body = $response->json();
 
-            // Jika Open WA mengembalikan pesan error di body
+            // Jika OpenWA mengembalikan error di body atau string ERROR: di data
             if (isset($body['error'])) {
                 Log::warning("OpenWA pesan ditolak: " . json_encode($body));
-                return ['success' => false, 'error' => $body['error'], 'response' => $body];
+                return ['success' => false, 'error' => is_string($body['error']) ? $body['error'] : json_encode($body['error']), 'response' => $body];
+            }
+
+            if (isset($body['data']) && is_string($body['data']) && str_starts_with($body['data'], 'ERROR:')) {
+                Log::warning("OpenWA mengembalikan error pada data: " . $body['data']);
+                return ['success' => false, 'error' => $body['data'], 'response' => $body];
             }
 
             if ($response->successful()) {
@@ -304,7 +420,7 @@ class WhatsAppService
             Log::warning("OpenWA gagal mengirim pesan ke {$chatId}. Status: {$response->status()} Body: {$response->body()}");
             return ['success' => false, 'error' => $errMsg, 'response' => $body];
         } catch (\Throwable $e) {
-            Log::warning("Koneksi OpenWA gagal ke {$baseUrl}: " . $e->getMessage());
+            Log::warning("Koneksi OpenWA gagal: " . $e->getMessage());
             return ['success' => false, 'error' => 'Koneksi ke server Open WA gagal: ' . $e->getMessage()];
         }
     }
@@ -314,18 +430,8 @@ class WhatsAppService
      */
     public static function checkStatus(): array
     {
-        $baseUrl = rtrim(Setting::get('openwa_url', config('services.openwa.url', 'http://localhost:8080')), '/');
-        $apiKey = Setting::get('openwa_api_key', config('services.openwa.key'));
-
         try {
-            $client = Http::timeout(4)->acceptJson();
-            if (!empty($apiKey)) {
-                $client = $client->withHeaders([
-                    'X-API-Key' => $apiKey,
-                    'api_key' => $apiKey,
-                ]);
-            }
-
+            [$client, $baseUrl] = self::openwaClient(4);
             $response = $client->get("{$baseUrl}/health");
 
             if ($response->successful()) {
@@ -333,6 +439,7 @@ class WhatsAppService
                 $session = $data['session'] ?? [];
                 $state = $session['state'] ?? ($data['status'] ?? 'unknown');
                 $isReady = ($session['ready'] ?? false) || $state === 'READY' || ($data['connected'] ?? false);
+                $hostNumber = $isReady ? self::fetchConnectedHostNumber() : null;
 
                 return [
                     'connected' => (bool) $isReady,
@@ -343,6 +450,7 @@ class WhatsAppService
                         'session_state' => $state,
                         'ready' => (bool) ($session['ready'] ?? false),
                         'qr_needed' => !empty($data['qr']),
+                        'bot_number' => $hostNumber,
                     ],
                 ];
             }
