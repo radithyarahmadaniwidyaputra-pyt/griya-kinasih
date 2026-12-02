@@ -197,20 +197,41 @@
 
         document.getElementById('gk-set-save-contact').addEventListener('click', async function () {
             this.disabled = true;
+            var contactName = document.getElementById('setting-contact-name').value.trim();
+            var contactPhone = document.getElementById('setting-contact-phone').value.trim();
             var r = await GK.api('/settings', {
                 method: 'PATCH',
                 body: {
                     settings: {
-                        contact_name: document.getElementById('setting-contact-name').value.trim(),
+                        contact_name: contactName,
                         contact_email: document.getElementById('setting-contact-email').value.trim(),
-                        contact_phone: document.getElementById('setting-contact-phone').value.trim(),
+                        contact_phone: contactPhone,
                         contact_address: document.getElementById('setting-contact-address').value.trim(),
                         maps_url: document.getElementById('setting-maps-url').value.trim()
                     }
                 }
             });
+
+            if (r.ok && (contactName || contactPhone)) {
+                var profileBody = {};
+                if (contactName.length >= 2) profileBody.name = contactName;
+                if (/^(?:\+?62|0)8[0-9]{8,11}$/.test(contactPhone.replace(/[\s\-\.\(\)]+/g, ''))) {
+                    profileBody.phone_number = contactPhone;
+                }
+                if (Object.keys(profileBody).length) {
+                    var pr = await GK.api('/profile', { method: 'PATCH', body: profileBody });
+                    if (pr.ok && pr.data) {
+                        await GK.setSession(GK.getToken(), pr.data);
+                        var av = document.getElementById('gk-admin-avatar');
+                        var nm = document.getElementById('gk-admin-name');
+                        if (av) av.textContent = GK.initials(pr.data.name);
+                        if (nm) nm.textContent = pr.data.name || contactName;
+                    }
+                }
+            }
+
             this.disabled = false;
-            if (r.ok) GK.toast('Informasi kontak disimpan.', 'success');
+            if (r.ok) GK.toast('Informasi pengelola dan kontak disimpan.', 'success');
             else GK.toast(GK.firstError(r), 'error');
         });
 

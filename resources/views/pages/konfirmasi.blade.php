@@ -43,8 +43,9 @@
                     </span>
                     <span>Saya menyetujui detail booking dan ketentuan sewa Griya Kinasih.</span>
                 </label>
+                <div id="gk-agree-error" role="alert" style="display:none;margin-top:10px;font-size:12px;color:#b42318;font-weight:500"></div>
                 <div style="font-size:11px;line-height:19px;color:#475467;margin-top:14px">Setelah dikonfirmasi, booking dibuat dengan status Menunggu Pembayaran. Sewaan belum aktif sampai tanggal mulai sewa dan pembayaran telah lunas.</div>
-                <button type="button" id="confirm-btn" disabled class="btn-primary btn-lg btn-full" style="justify-content:center;margin-top:16px;background:#d0d5dd;color:#667085;cursor:not-allowed">Konfirmasi Booking</button>
+                <button type="button" id="confirm-btn" class="btn-primary btn-lg btn-full" style="justify-content:center;margin-top:16px;background:#d0d5dd;color:#667085">Konfirmasi Booking</button>
             </div>
         </div>
         <div style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:15px">
@@ -117,18 +118,29 @@
 
         var agreed = false;
         var check = document.getElementById('agree-check');
+        var agreeErr = document.getElementById('gk-agree-error');
         var btn = document.getElementById('confirm-btn');
         document.getElementById('agree-label').addEventListener('click', function () {
             agreed = !agreed;
             check.style.background = agreed ? accent : '#d0d5dd';
-            btn.disabled = !agreed;
             btn.style.background = agreed ? accent : '#d0d5dd';
             btn.style.color = agreed ? '#fff' : '#667085';
-            btn.style.cursor = agreed ? 'pointer' : 'not-allowed';
+            if (agreed && agreeErr) {
+                agreeErr.style.display = 'none';
+                agreeErr.textContent = '';
+            }
         });
 
         btn.addEventListener('click', async function () {
-            if (!agreed) return;
+            if (!agreed) {
+                var msg = 'Anda harus menyetujui ketentuan sewa terlebih dahulu.';
+                if (agreeErr) {
+                    agreeErr.textContent = msg;
+                    agreeErr.style.display = 'block';
+                }
+                GK.toast(msg, 'error');
+                return;
+            }
             btn.disabled = true;
             btn.textContent = 'Membuat Booking...';
             var res = await GK.api('/rentals', {
@@ -136,7 +148,8 @@
                 body: {
                     property_id: draft.property_id,
                     start_date: draft.start_date,
-                    duration_count: Number(draft.duration_count || 1)
+                    duration_count: Number(draft.duration_count || 1),
+                    agreed: true
                 }
             });
             if (!res.ok || !res.data) {

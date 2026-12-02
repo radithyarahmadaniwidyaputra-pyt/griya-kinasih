@@ -76,7 +76,8 @@
 
                 var dist = s.rating_distribution || {};
                 for (var i = 1; i <= 5; i++) {
-                    var cnt = Number(dist[i] || 0);
+                    var rawVal = Array.isArray(dist) ? dist[5 - i] : (dist[i] !== undefined ? dist[i] : dist[String(i)]);
+                    var cnt = Number(rawVal || 0);
                     var pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
                     document.getElementById('count-' + i).textContent = cnt;
                     document.getElementById('bar-' + i).style.width = pct + '%';

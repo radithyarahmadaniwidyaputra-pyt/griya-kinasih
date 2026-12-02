@@ -16,6 +16,7 @@ class ReportStatisticResource extends JsonResource
     {
         return [
             'this_month_revenue' => $this->resource['this_month_revenue'],
+            'revenue_growth_percent' => $this->resource['revenue_growth_percent'] ?? 0,
             'successful_payments' => $this->resource['successful_payments'],
             'active_tenants' => $this->resource['active_tenants'] ?? 0,
             'pending_bills' => $this->resource['pending_bills'] ?? 0,
@@ -29,6 +30,7 @@ class ReportStatisticResource extends JsonResource
             'occupied_units' => $this->resource['occupied_units'] ?? 0,
             'occupancy_rate' => $this->resource['occupancy_rate'] ?? 0,
             'payment_success_rate' => $this->resource['payment_success_rate'] ?? 0,
+            'last_6_months' => $this->resource['last_6_months'] ?? [],
         ];
     }
 }

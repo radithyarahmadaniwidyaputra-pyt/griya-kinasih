@@ -16,6 +16,16 @@
         return m ? m.getAttribute('content') : '';
     }
 
+    function getXsrfCookie() {
+        var m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+        if (!m) return '';
+        try {
+            return decodeURIComponent(m[1]);
+        } catch (e) {
+            return m[1];
+        }
+    }
+
     function getToken() {
         try {
             return window.localStorage.getItem(TOKEN_KEY) || '';
@@ -52,7 +62,7 @@
     async function setSession(token, user) {
         saveLocalAuth(token, user);
         try {
-            await fetch('/auth/session-sync', {
+            var syncRes = await fetch('/auth/session-sync', {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
@@ -61,10 +71,20 @@
                 },
                 credentials: 'same-origin'
             });
+            var syncJson = await syncRes.json().catch(function () { return null; });
+            if (syncJson && syncJson.csrf_token) {
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta) meta.setAttribute('content', syncJson.csrf_token);
+            }
         } catch (e) {}
     }
 
     async function logout() {
+        if (typeof window.confirm === 'function') {
+            if (!window.confirm('Apakah Anda yakin ingin keluar dari akun Griya Kinasih?')) {
+                return;
+            }
+        }
         var u = getUser();
         var wasAdmin = (u && u.role === 'admin') || window.location.pathname.indexOf('/admin') === 0;
         var token = getToken();
@@ -81,12 +101,14 @@
         }
         clearLocalAuth();
         try {
+            var logoutHeaders = { 'Accept': 'application/json' };
+            var csrf = getCsrf();
+            var xsrf = getXsrfCookie();
+            if (csrf) logoutHeaders['X-CSRF-TOKEN'] = csrf;
+            if (xsrf) logoutHeaders['X-XSRF-TOKEN'] = xsrf;
             await fetch('/logout', {
                 method: 'POST',
-                headers: {
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': getCsrf()
-                },
+                headers: logoutHeaders,
                 credentials: 'same-origin'
             });
         } catch (e) {}
@@ -711,13 +733,28 @@
 
         var avatarEl = document.getElementById('gk-nav-avatar');
         if (avatarEl && user) {
-            avatarEl.textContent = initials(user.name);
+            if (user.avatar) {
+                avatarEl.innerHTML = '<img src="' + esc(user.avatar) + '" alt="' + esc(user.name || 'Profil') + '" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';
+            } else {
+                avatarEl.textContent = initials(user.name);
+            }
             avatarEl.title = user.name || 'Profil';
         }
+
+        var nameEl = document.getElementById('gk-nav-user-name');
+        if (nameEl && user) nameEl.textContent = user.name || 'Akun';
+        var ddNameEl = document.getElementById('gk-nav-dd-name');
+        if (ddNameEl && user) ddNameEl.textContent = user.name || 'Akun';
+        var ddEmailEl = document.getElementById('gk-nav-dd-email');
+        if (ddEmailEl && user) ddEmailEl.textContent = user.email || '';
 
         var adminLink = document.getElementById('gk-nav-admin-link');
         if (adminLink) {
             adminLink.style.display = (user && user.role === 'admin') ? 'inline-flex' : 'none';
+        }
+        var ddAdmin = document.getElementById('gk-nav-dd-admin');
+        if (ddAdmin) {
+            ddAdmin.style.display = (user && user.role === 'admin') ? 'block' : 'none';
         }
 
         if (token) {

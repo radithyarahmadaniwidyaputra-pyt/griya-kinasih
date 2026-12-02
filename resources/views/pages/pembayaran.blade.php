@@ -164,8 +164,15 @@
 
         document.getElementById('gk-pm-rental-id').textContent = r.id;
         document.getElementById('gk-pm-bill-id').textContent = pendingBill ? pendingBill.id : '-';
+        var deadlineLabel = pendingBill ? GK.date(pendingBill.due_date) : '';
+        if (pendingBill && pendingBill.created_at) {
+            var expDate = new Date(new Date(pendingBill.created_at).getTime() + 24 * 60 * 60 * 1000);
+            if (!isNaN(expDate.getTime())) {
+                deadlineLabel = GK.dateTime(expDate.toISOString());
+            }
+        }
         document.getElementById('gk-pm-due-text').textContent = pendingBill
-            ? ('Jatuh tempo: ' + GK.date(pendingBill.due_date) + '. Selesaikan pembayaran sebelum batas waktu berakhir.')
+            ? ('Batas waktu 24 jam: ' + deadlineLabel + '. Selesaikan pembayaran sebelum batas waktu berakhir.')
             : 'Selesaikan pembayaran dalam 24 jam.';
 
         document.getElementById('gk-pm-prop-name').textContent = p.name || '-';

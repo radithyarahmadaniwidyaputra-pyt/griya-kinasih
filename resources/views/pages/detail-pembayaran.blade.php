@@ -1,18 +1,36 @@
 @extends('layouts.app')
-@section('title', 'Detail Pembayaran - Griya Kinasih')
+@section('title', !empty($paymentId) ? 'Detail Pembayaran - Griya Kinasih' : 'Riwayat Pembayaran - Griya Kinasih')
 
 @section('page-header')
     <div class="breadcrumb">
+        <a href="{{ route('profil') }}">Profil</a><span>/</span>
         <a href="{{ route('sewaan') }}">Sewaan Saya</a><span>/</span>
-        <span>Detail Pembayaran</span>
+        <span>{{ !empty($paymentId) ? 'Detail Pembayaran' : 'Riwayat Pembayaran' }}</span>
     </div>
-    <h1>Detail Pembayaran</h1>
-    <p>Rincian transaksi pembayaran Anda.</p>
+    <h1>{{ !empty($paymentId) ? 'Detail Pembayaran' : 'Riwayat Pembayaran' }}</h1>
+    <p>{{ !empty($paymentId) ? 'Rincian transaksi pembayaran Anda.' : 'Daftar seluruh transaksi pembayaran dan bukti invoice A4 Anda.' }}</p>
 @endsection
 
 @section('content')
 <section id="gk-page-detail-pembayaran" data-payment-id="{{ $paymentId ?? '' }}" style="max-width:1220px;margin:0 auto;padding:30px 20px 64px">
-    <div class="detail-card" style="max-width:640px;margin:0 auto;padding:28px 24px">
+    {{-- List Mode (/detail-pembayaran tanpa {id}) --}}
+    <div id="gk-dpay-list-mode" style="display:none">
+        <div class="profile-layout">
+            @include('partials.profile-sidebar', ['active' => 'pembayaran'])
+            <div class="profile-content">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                    <div id="gk-dpay-list-count" style="font-size:16px;font-weight:600;color:#182230">Riwayat Pembayaran (0)</div>
+                    <a href="{{ route('sewaan') }}" class="btn-outline" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Sewaan Saya</a>
+                </div>
+                <div id="gk-dpay-list-wrap" style="display:flex;flex-direction:column;gap:14px;margin-top:18px">
+                    <div style="background:#fff;border:1px solid #eceef2;border-radius:12px;padding:36px;text-align:center;color:#667085;font-size:14px">Memuat riwayat pembayaran...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Detail Mode (/detail-pembayaran/{id}) --}}
+    <div id="gk-dpay-detail-mode" class="detail-card" style="display:none;max-width:640px;margin:0 auto;padding:28px 24px">
         <div style="display:flex;flex-direction:column;align-items:center;text-align:center">
             <div id="gk-dpay-icon-wrap" style="width:60px;height:60px;border-radius:50%;background:#dff5e7;display:flex;align-items:center;justify-content:center;color:#1f653e">
                 <svg id="gk-dpay-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>
@@ -46,7 +64,7 @@
         <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:24px">
             <a id="gk-dpay-print" href="#" target="_blank" class="btn-primary btn-lg" style="flex:1 1 180px;text-decoration:none;justify-content:center">Cetak Bukti (A4)</a>
             <a id="gk-dpay-pdf" href="#" class="btn-outline btn-lg" style="flex:1 1 180px;text-decoration:none;justify-content:center;display:inline-flex;align-items:center">Unduh PDF</a>
-            <a href="{{ route('sewaan') }}" class="btn-soft" style="flex:1 1 120px;text-decoration:none;justify-content:center;display:inline-flex;align-items:center">Kembali</a>
+            <a href="{{ route('detail-pembayaran') }}" class="btn-soft" style="flex:1 1 120px;text-decoration:none;justify-content:center;display:inline-flex;align-items:center">Semua Riwayat</a>
         </div>
     </div>
 </section>
@@ -61,21 +79,56 @@
             return;
         }
         var payId = page.dataset.paymentId;
-        var pay = null;
 
-        if (payId) {
-            var res = await GK.api('/payments/' + encodeURIComponent(payId));
-            if (res.ok && res.data) pay = res.data;
-        } else {
-            var listRes = await GK.api('/payments?per_page=1');
-            if (listRes.ok && listRes.data && listRes.data.data && listRes.data.data.length) {
-                pay = listRes.data.data[0];
+        if (!payId) {
+            var listModeEl = document.getElementById('gk-dpay-list-mode');
+            var listWrap = document.getElementById('gk-dpay-list-wrap');
+            var countEl = document.getElementById('gk-dpay-list-count');
+            if (listModeEl) listModeEl.style.display = 'block';
+
+            var listRes = await GK.api('/payments?per_page=50');
+            var items = (listRes.ok && listRes.data && listRes.data.data) ? listRes.data.data : [];
+            if (countEl) countEl.textContent = 'Riwayat Pembayaran (' + items.length + ')';
+
+            if (!items.length) {
+                listWrap.innerHTML = '<div style="background:#fff;border:1px solid #eceef2;border-radius:12px;padding:40px 24px;text-align:center;color:#667085;font-size:14px">Belum ada riwayat pembayaran. <a href="/properti" style="color:#1f653e;font-weight:600;text-decoration:none">Lihat Properti</a></div>';
+                return;
             }
+
+            listWrap.innerHTML = items.map(function (p) {
+                var pm = GK.paymentStatusMeta(p.status);
+                var propName = (p.bill && p.bill.rental && p.bill.rental.property) ? p.bill.rental.property.name : 'Properti Griya Kinasih';
+                var invoiceUrl = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice';
+                return '<div style="border:1px solid #eceef2;border-radius:12px;background:#fff;padding:18px 20px;box-shadow:0 1px 3px rgba(16,24,40,.05)">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">' +
+                        '<div>' +
+                            '<div style="font-size:15px;font-weight:600;color:#182230">' + GK.esc(propName) + '</div>' +
+                            '<div style="font-size:12px;color:#667085;margin-top:2px">' + GK.esc(p.id) + ' · ' + GK.esc((p.payment_type || 'Midtrans').toUpperCase()) + ' · ' + GK.esc(GK.dateTime(p.settlement_time || p.transaction_time || p.created_at)) + '</div>' +
+                        '</div>' +
+                        '<div style="text-align:right">' +
+                            '<div style="font-size:16px;font-weight:700;color:#182230">' + GK.esc(GK.rupiah(p.amount)) + '</div>' +
+                            '<span class="badge" style="margin-top:4px;background:' + pm.bg + ';color:' + pm.color + '">' + GK.esc(pm.label) + '</span>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #f2f4f7">' +
+                        '<a href="/detail-pembayaran/' + encodeURIComponent(p.id) + '" class="btn-outline" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Lihat Detail</a>' +
+                        '<a href="' + invoiceUrl + '" target="_blank" class="btn-primary" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Cetak Bukti (A4)</a>' +
+                        '<a href="' + invoiceUrl + '?format=pdf" class="btn-soft" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Unduh PDF</a>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+            return;
         }
 
+        var detailModeEl = document.getElementById('gk-dpay-detail-mode');
+        if (detailModeEl) detailModeEl.style.display = 'block';
+
+        var res = await GK.api('/payments/' + encodeURIComponent(payId));
+        var pay = (res.ok && res.data) ? res.data : null;
+
         if (!pay) {
-            GK.toast('Belum ada data pembayaran.', 'info');
-            window.location.href = '/sewaan';
+            GK.toast('Data pembayaran tidak ditemukan.', 'error');
+            window.location.href = '/detail-pembayaran';
             return;
         }
 

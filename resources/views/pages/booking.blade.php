@@ -268,7 +268,7 @@
         var durMenu = document.getElementById('gk-bk-dur-menu');
         var durWrap = document.getElementById('gk-bk-dur-wrap');
         var durText = document.getElementById('gk-bk-dur-text');
-        var options = isAnnual ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 6];
+        var options = isAnnual ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6];
         var unitWord = isAnnual ? 'Tahun' : 'Bulan';
 
         function updateTotals() {

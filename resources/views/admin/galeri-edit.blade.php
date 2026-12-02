@@ -38,6 +38,10 @@
                         <label>Keterangan (opsional)</label>
                         <input type="text" name="caption" value="{{ old('caption', $photo->caption) }}">
                     </div>
+                    <div class="galeri-edit-field">
+                        <label>Urutan Tampil (angka lebih kecil tampil lebih awal)</label>
+                        <input type="number" name="order" min="0" value="{{ old('order', $photo->order ?? 0) }}" required>
+                    </div>
 
                     @if($photo->is_active)
                     <p class="galeri-detail-status published" style="margin-top:16px"><strong>Dipublikasikan</strong> &middot; Tampil di website</p>
@@ -50,6 +54,8 @@
                         <button type="submit" class="btn-admin-primary">Simpan Perubahan</button>
                         @if(!$photo->is_active)
                         <button type="submit" name="publish" value="1" class="btn-admin-outline">Publikasikan Foto</button>
+                        @else
+                        <button type="submit" name="publish" value="0" class="btn-admin-outline">Jadikan Draf</button>
                         @endif
                     </div>
                 </div>

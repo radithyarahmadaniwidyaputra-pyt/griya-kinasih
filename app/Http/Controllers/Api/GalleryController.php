@@ -18,9 +18,9 @@ class GalleryController extends Controller
     {
         $query = Gallery::query();
 
-        // Jika bukan admin, hanya tampilkan yang is_active = true
+        // Jika bukan admin atau diminta khusus tampilan publik (public_only=1), hanya tampilkan yang aktif
         $user = auth('sanctum')->user() ?? $request->user();
-        if (!$user || $user->role !== \App\Enums\Role::ADMIN) {
+        if ($request->boolean('public_only') || !$user || $user->role !== \App\Enums\Role::ADMIN) {
             $query->where('is_active', true);
         }
 

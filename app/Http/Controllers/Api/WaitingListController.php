@@ -190,8 +190,12 @@ class WaitingListController extends Controller
             return ApiResponse::error('Batas waktu konfirmasi telah habis.', null, 400);
         }
 
+        $maxStartDate = Carbon::today()->addDays(7)->toDateString();
         $request->validate([
-            'start_date' => 'required|date|after_or_equal:today',
+            'start_date' => ['required', 'date', 'after_or_equal:today', "before_or_equal:{$maxStartDate}"],
+        ], [
+            'start_date.after_or_equal' => 'Tanggal mulai sewa tidak boleh sebelum hari ini.',
+            'start_date.before_or_equal' => 'Tanggal mulai sewa maksimal adalah H+7 (7 hari dari hari ini).',
         ]);
 
         $property = $waitingList->property;

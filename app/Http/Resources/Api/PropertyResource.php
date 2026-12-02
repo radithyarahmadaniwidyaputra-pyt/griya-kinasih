@@ -23,6 +23,8 @@ class PropertyResource extends JsonResource
             'occupied_unit' => $this->resource['occupied_unit'],
             'available_units' => max(0, (int) ($this->resource['unit'] ?? 0) - (int) ($this->resource['occupied_unit'] ?? 0)),
             'duration' => $this->resource['duration'],
+            'average_rating' => $this->resource->reviews()->exists() ? round((float) $this->resource->reviews()->avg('rating'), 1) : 0,
+            'reviews_count' => (int) $this->resource->reviews()->count(),
             'created_at' => $this->resource['created_at'],
             'updated_at' => $this->resource['updated_at'],
             'images' => $this->whenLoaded('images', function () {

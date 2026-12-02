@@ -36,7 +36,7 @@
                 <div><div style="font-size:12px;line-height:18px;color:#667085">Role Akun</div><div id="gk-prof-role" style="font-size:14px;line-height:22px;font-weight:600;color:#1f653e">-</div></div>
             </div>
             <div id="gk-prof-admin-cta" style="display:none;margin-top:20px">
-                <a href="{{ route('admin.dashboard') }}" class="btn-primary" style="text-decoration:none;height:40px;padding:0 18px">Buka Panel Admin</a>
+                <a href="{{ route('admin.dashboard') }}" data-turbo="false" class="btn-primary" style="text-decoration:none;height:40px;padding:0 18px">Buka Panel Admin</a>
             </div>
         </div>
     </div>

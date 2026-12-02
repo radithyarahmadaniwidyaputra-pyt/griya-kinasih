@@ -43,6 +43,9 @@ class RentalResource extends JsonResource
                 ];
             }),
             'bills' => BillResource::collection($this->whenLoaded('bills')),
+            'has_reviewed' => $this->property
+                ? $this->property->reviews()->where('user_id', $this->user_id)->exists()
+                : false,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

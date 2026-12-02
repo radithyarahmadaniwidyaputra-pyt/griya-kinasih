@@ -176,7 +176,7 @@
             var res = await GK.api('/waiting-lists/notify-all', { method: 'POST' });
             this.disabled = false;
             if (res.ok) GK.toast(res.message || 'Broadcast terkirim.', 'success');
-            else GK.toast(GK.firstError(res), 'error');
+            else GK.toast(GK.firstError(res), res.status === 404 ? 'info' : 'error');
         });
 
         async function loadWL() {

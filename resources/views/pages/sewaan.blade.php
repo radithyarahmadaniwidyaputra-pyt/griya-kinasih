@@ -35,6 +35,36 @@
         </div>
     </div>
 </section>
+
+{{-- Modal Beri Rating & Review --}}
+<div id="gk-sw-review-modal" class="modal-overlay" style="display:none">
+    <div class="modal-card" style="max-width:480px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <h2 style="margin:0;font-size:18px;font-weight:600;color:#182230">Beri Rating &amp; Review</h2>
+            <button type="button" id="gk-sw-rev-close" style="border:none;background:none;font-size:22px;line-height:1;color:#667085;cursor:pointer">&times;</button>
+        </div>
+        <p id="gk-sw-rev-prop" style="font-size:13px;color:#475467;margin:0 0 14px">-</p>
+        <form id="gk-sw-rev-form" novalidate style="display:flex;flex-direction:column;gap:14px">
+            <div>
+                <div style="font-size:12px;font-weight:600;color:#344054;margin-bottom:6px">Pilih Rating Bintang</div>
+                <div id="gk-sw-rev-stars" style="display:flex;gap:8px;align-items:center">
+                    @for($star = 1; $star <= 5; $star++)
+                        <button type="button" data-star="{{ $star }}" aria-label="{{ $star }} Bintang" style="width:40px;height:40px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#d0d5dd;font-size:22px;line-height:1;cursor:pointer">★</button>
+                    @endfor
+                </div>
+            </div>
+            <div>
+                <label for="gk-sw-rev-comment" style="display:block;font-size:12px;font-weight:600;color:#344054;margin-bottom:6px">Ulasan Anda</label>
+                <textarea id="gk-sw-rev-comment" class="form-input" rows="4" placeholder="Bagikan pengalaman Anda selama menyewa properti ini..." style="height:auto;padding:10px 12px"></textarea>
+            </div>
+            <div id="gk-sw-rev-error" role="alert" style="display:none;font-size:12px;color:#b42318;font-weight:500"></div>
+            <div style="display:flex;gap:10px;justify-content:flex-end">
+                <button type="button" id="gk-sw-rev-cancel" class="btn-outline" style="height:40px;padding:0 16px">Batal</button>
+                <button type="submit" id="gk-sw-rev-submit" class="btn-primary" style="height:40px;padding:0 18px">Kirim</button>
+            </div>
+        </form>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -49,6 +79,84 @@
         var allRentals = [];
         var currentTab = 'semua';
         var listEl = document.getElementById('gk-sw-list');
+
+        var revModal = document.getElementById('gk-sw-review-modal');
+        var revPropEl = document.getElementById('gk-sw-rev-prop');
+        var revCommentEl = document.getElementById('gk-sw-rev-comment');
+        var revErrorEl = document.getElementById('gk-sw-rev-error');
+        var revSubmitBtn = document.getElementById('gk-sw-rev-submit');
+        var activeReviewPropId = null;
+        var selectedStars = 0;
+
+        function paintStars(count) {
+            document.querySelectorAll('#gk-sw-rev-stars [data-star]').forEach(function (btn) {
+                var val = Number(btn.dataset.star);
+                var filled = val <= count;
+                btn.style.color = filled ? '#f59e0b' : '#d0d5dd';
+                btn.style.borderColor = filled ? '#f59e0b' : '#d0d5dd';
+                btn.style.background = filled ? '#fffbeb' : '#fff';
+            });
+        }
+
+        function openReviewModal(propId, propName) {
+            activeReviewPropId = propId;
+            selectedStars = 0;
+            paintStars(0);
+            if (revPropEl) revPropEl.textContent = propName || 'Properti Griya Kinasih';
+            if (revCommentEl) revCommentEl.value = '';
+            if (revErrorEl) { revErrorEl.style.display = 'none'; revErrorEl.textContent = ''; }
+            if (revModal) { revModal.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
+        }
+
+        function closeReviewModal() {
+            if (revModal) { revModal.style.display = 'none'; document.body.style.overflow = ''; }
+            activeReviewPropId = null;
+        }
+
+        document.querySelectorAll('#gk-sw-rev-stars [data-star]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                selectedStars = Number(btn.dataset.star);
+                paintStars(selectedStars);
+                if (revErrorEl) revErrorEl.style.display = 'none';
+            });
+        });
+
+        var revCloseBtn = document.getElementById('gk-sw-rev-close');
+        var revCancelBtn = document.getElementById('gk-sw-rev-cancel');
+        if (revCloseBtn) revCloseBtn.addEventListener('click', closeReviewModal);
+        if (revCancelBtn) revCancelBtn.addEventListener('click', closeReviewModal);
+        if (revModal) revModal.addEventListener('click', function (e) { if (e.target === revModal) closeReviewModal(); });
+
+        document.getElementById('gk-sw-rev-form').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var comment = revCommentEl ? revCommentEl.value.trim() : '';
+            if (!selectedStars || selectedStars < 1 || !comment) {
+                if (revErrorEl) {
+                    revErrorEl.textContent = 'Rating bintang (1-5) dan ulasan teks wajib diisi.';
+                    revErrorEl.style.display = 'block';
+                }
+                GK.toast('Rating bintang dan ulasan wajib diisi.', 'error');
+                return;
+            }
+            if (revErrorEl) revErrorEl.style.display = 'none';
+            revSubmitBtn.disabled = true;
+            revSubmitBtn.textContent = 'Mengirim...';
+            var res = await GK.api('/property-reviews', {
+                method: 'POST',
+                body: { property_id: activeReviewPropId, rating: selectedStars, comment: comment }
+            });
+            revSubmitBtn.disabled = false;
+            revSubmitBtn.textContent = 'Kirim';
+            if (res.ok) {
+                GK.toast('Rating dan review berhasil dikirim!', 'success');
+                closeReviewModal();
+                loadRentals();
+            } else {
+                var errMsg = GK.firstError(res);
+                if (revErrorEl) { revErrorEl.textContent = errMsg; revErrorEl.style.display = 'block'; }
+                GK.toast(errMsg, 'error');
+            }
+        });
 
         function tabCounts(items) {
             var counts = { semua: items.length, menunggu: 0, 'akan-aktif': 0, aktif: 0, selesai: 0, kadaluarsa: 0 };
@@ -76,6 +184,15 @@
             document.getElementById('gk-sw-updated').textContent = 'Diperbarui ' + GK.dateTime(new Date().toISOString());
         }
 
+        function findPaidPaymentId(bills) {
+            for (var i = 0; i < bills.length; i++) {
+                var pays = Array.isArray(bills[i].payments) ? bills[i].payments : [];
+                var paid = pays.find(function (py) { return py.status === 'berhasil'; });
+                if (paid) return paid.id;
+            }
+            return null;
+        }
+
         function renderList() {
             var filtered = allRentals.filter(function (r) {
                 if (currentTab === 'semua') return true;
@@ -97,6 +214,14 @@
                 var imgStyle = imgUrl ? 'background-image:url(\'' + GK.esc(imgUrl) + '\');background-size:cover;background-position:center;' : '';
                 var bills = Array.isArray(r.bills) ? r.bills : [];
                 var activeBill = bills.find(function (b) { return b.status === 'menunggu' || b.status === 'terlambat'; }) || bills[0];
+                var paidPaymentId = findPaidPaymentId(bills);
+
+                var keyInfoBox = '';
+                if (r.status === 'aktif' || r.status === 'menunggu') {
+                    keyInfoBox = '<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#f3fbf6;border:1px solid #cdeed9;font-size:12px;color:#1f653e">' +
+                        '<strong>Info Pengambilan Kunci:</strong> Pembayaran awal telah diterima. Hubungi pengelola melalui halaman <a href="/kontak" style="color:#1f653e;font-weight:600;text-decoration:underline">Kontak</a> untuk koordinasi serah terima kunci.' +
+                    '</div>';
+                }
 
                 var billBox = '';
                 if (activeBill) {
@@ -115,15 +240,21 @@
                 }
 
                 var actions = '<a href="/detail-booking/' + encodeURIComponent(r.id) + '" style="height:40px;padding:0 16px;border:1px solid #1f653e;border-radius:6px;background:#fff;color:#1f653e;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center">Lihat Detail</a>';
+                if (paidPaymentId) {
+                    actions += '<a href="/pembayaran/' + encodeURIComponent(paidPaymentId) + '/invoice" target="_blank" class="btn-outline" style="height:40px;padding:0 14px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center">Cetak Bukti</a>';
+                }
                 if (r.status === 'pembayaran') {
                     actions += '<a href="/booking/' + encodeURIComponent(r.id) + '/pembayaran" class="btn-primary" style="height:40px;padding:0 16px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center">Bayar Sekarang</a>';
                     actions += '<button type="button" data-cancel-id="' + GK.esc(r.id) + '" class="btn-outline" style="height:40px;padding:0 14px;font-size:13px;color:#b42318;border-color:#fecaca">Batalkan</button>';
-                } else if (r.status === 'aktif' || r.status === 'selesai') {
-                    if (p.id) {
-                        actions += '<a href="/properti/' + encodeURIComponent(p.id) + '/review" class="btn-soft" style="height:40px;padding:0 14px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center">Ulasan</a>';
-                    }
-                    if (r.status === 'aktif' && (!activeBill || activeBill.status === 'lunas')) {
+                } else if (r.status === 'aktif') {
+                    if (!activeBill || activeBill.status === 'lunas') {
                         actions += '<button type="button" data-next-bill-id="' + GK.esc(r.id) + '" class="btn-outline" style="height:40px;padding:0 14px;font-size:13px">Tagihan Berikutnya</button>';
+                    }
+                } else if (r.status === 'selesai') {
+                    if (p.id && !r.has_reviewed) {
+                        actions += '<button type="button" data-review-prop="' + GK.esc(p.id) + '" data-review-name="' + GK.esc(p.name || 'Properti') + '" class="btn-primary" style="height:40px;padding:0 14px;font-size:13px">Beri Rating &amp; Review</button>';
+                    } else if (r.has_reviewed) {
+                        actions += '<span class="badge" style="height:40px;padding:0 14px;display:inline-flex;align-items:center;background:#dff5e7;color:#1f653e;font-size:12px">Review Diberikan</span>';
                     }
                 }
 
@@ -140,11 +271,18 @@
                             '<div><div style="font-size:11px;color:#667085">Periode kontrak · Durasi</div><div style="font-size:12px;font-weight:700;color:#182230;margin-top:3px">' + GK.esc(GK.shortDate(r.start_date)) + ' - ' + GK.esc(GK.shortDate(r.end_date)) + ' · ' + GK.esc(durText) + '</div></div>' +
                             '<div style="min-width:140px"><div style="font-size:11px;color:#667085">Harga / periode</div><div style="font-size:16px;font-weight:700;color:' + (isKos ? '#1f653e' : '#b64426') + ';margin-top:1px">' + GK.esc(GK.rupiah(p.price)) + '</div></div>' +
                         '</div>' +
+                        keyInfoBox +
                         billBox +
                         '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + actions + '</div>' +
                     '</div>' +
                 '</div>';
             }).join('');
+
+            listEl.querySelectorAll('[data-review-prop]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    openReviewModal(btn.dataset.reviewProp, btn.dataset.reviewName);
+                });
+            });
 
             listEl.querySelectorAll('[data-cancel-id]').forEach(function (btn) {
                 btn.addEventListener('click', async function () {

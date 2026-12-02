@@ -46,7 +46,10 @@
                 return;
             }
 
-            var todayStr = new Date().toISOString().slice(0, 10);
+            var todayDate = new Date();
+            var todayStr = todayDate.toISOString().slice(0, 10);
+            var maxDate = new Date(todayDate.getTime() + 7 * 24 * 60 * 60 * 1000);
+            var maxStr = maxDate.toISOString().slice(0, 10);
             box.innerHTML = '<div style="display:flex;flex-direction:column;gap:16px">' + items.map(function (w) {
                 var wm = GK.wlStatusMeta(w.status);
                 var prop = w.property || {};
@@ -56,8 +59,8 @@
                         '<div style="font-size:13px;font-weight:600;color:#1d4ed8">Unit tersedia untuk Anda!</div>' +
                         '<div style="font-size:12px;color:#1e40af;margin-top:2px">Batas konfirmasi: ' + GK.esc(GK.dateTime(w.confirmation_deadline_at)) + '</div>' +
                         '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">' +
-                            '<input type="date" id="gk-wl-date-' + GK.esc(w.id) + '" class="form-input" value="' + todayStr + '" min="' + todayStr + '" style="width:170px;height:38px">' +
-                            '<button type="button" data-confirm-wl="' + GK.esc(w.id) + '" class="btn-primary" style="height:38px;padding:0 16px">Konfirmasi &amp; Bayar</button>' +
+                            '<input type="date" id="gk-wl-date-' + GK.esc(w.id) + '" class="form-input" value="' + todayStr + '" min="' + todayStr + '" max="' + maxStr + '" style="width:170px;height:38px">' +
+                            '<button type="button" data-confirm-wl="' + GK.esc(w.id) + '" class="btn-primary" style="height:38px;padding:0 16px">Booking Sekarang</button>' +
                         '</div>' +
                     '</div>';
                 }

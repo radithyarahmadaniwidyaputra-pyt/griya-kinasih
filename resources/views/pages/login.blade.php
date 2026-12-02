@@ -105,7 +105,17 @@
                         showErr(GK.firstError(res));
                     }
                 },
-                auto_select: false
+                auto_select: false,
+                error_callback: function (err) {
+                    var type = (err && err.type) ? String(err.type) : '';
+                    if (type === 'popup_closed') {
+                        showErr('Login Google dibatalkan. Silakan coba masuk kembali.');
+                    } else if (type === 'popup_failed_to_open') {
+                        showErr('Popup login Google gagal dibuka. Izinkan popup pada browser lalu coba lagi.');
+                    } else {
+                        showErr('Autentikasi Google gagal atau dibatalkan.');
+                    }
+                }
             });
             wrap.innerHTML = '';
             window.google.accounts.id.renderButton(wrap, {

@@ -95,7 +95,7 @@
 
         var [propRes, galRes, contact] = await Promise.all([
             GK.api('/properties?per_page=6', { clearOn401: false }),
-            GK.api('/galleries?per_page=5', { clearOn401: false }),
+            GK.api('/galleries?per_page=5&public_only=1', { clearOn401: false }),
             GK.getContactSettings()
         ]);
 
@@ -122,8 +122,9 @@
             } else {
                 galWrap.innerHTML = gals.slice(0, 5).map(function (g, i) {
                     var u = g.image_url || GK.storageUrl(g.image_path);
-                    return '<div class="gallery-item' + (i === 0 ? ' gallery-big' : '') + '" style="background-image:url(\'' + GK.esc(u) + '\');background-size:cover;background-position:center;position:relative" title="' + GK.esc(g.title || 'Galeri Griya Kinasih') + '">' +
-                        (g.title ? '<div style="position:absolute;left:10px;bottom:10px;background:rgba(24,34,48,0.7);color:#fff;font-size:11px;padding:4px 8px;border-radius:6px">' + GK.esc(g.title) + '</div>' : '') +
+                    var labelText = g.caption ? (g.title + ' - ' + g.caption) : (g.title || '');
+                    return '<div class="gallery-item' + (i === 0 ? ' gallery-big' : '') + '" style="background-image:url(\'' + GK.esc(u) + '\');background-size:cover;background-position:center;position:relative" title="' + GK.esc(labelText || 'Galeri Griya Kinasih') + '">' +
+                        (g.title ? '<div style="position:absolute;left:10px;right:10px;bottom:10px;background:rgba(24,34,48,0.72);color:#fff;font-size:11px;padding:6px 9px;border-radius:6px"><div style="font-weight:600">' + GK.esc(g.title) + '</div>' + (g.caption ? '<div style="opacity:.9;font-size:10px;margin-top:2px">' + GK.esc(g.caption) + '</div>' : '') + '</div>' : '') +
                     '</div>';
                 }).join('');
             }

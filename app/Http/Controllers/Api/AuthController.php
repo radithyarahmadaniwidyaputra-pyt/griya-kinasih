@@ -34,13 +34,25 @@ class AuthController extends Controller
             ->orWhere('email', $payload['email'])
             ->first();
 
+        $avatarUrl = !empty($payload['picture']) && is_string($payload['picture'])
+            ? $payload['picture']
+            : null;
+
         if ($user) {
+            $updates = [];
             if ($user->google_id !== $payload['sub']) {
-                $user->update(['google_id' => $payload['sub']]);
+                $updates['google_id'] = $payload['sub'];
+            }
+            if ($avatarUrl !== null && $user->avatar !== $avatarUrl) {
+                $updates['avatar'] = $avatarUrl;
+            }
+            if (!empty($updates)) {
+                $user->update($updates);
             }
         } else {
             $user = User::create([
                 'google_id' => $payload['sub'],
+                'avatar' => $avatarUrl,
                 'name' => $payload['name'] ?? $payload['email'],
                 'email' => $payload['email'],
             ]);
@@ -63,13 +75,17 @@ class AuthController extends Controller
 
     protected function verifyGoogleIdToken(string $token): ?array
     {
-        $client = new GoogleClient([
-            'client_id' => config('services.google.client_id'),
-        ]);
+        try {
+            $client = new GoogleClient([
+                'client_id' => config('services.google.client_id'),
+            ]);
 
-        $payload = $client->verifyIdToken($token);
+            $payload = $client->verifyIdToken($token);
 
-        return is_array($payload) ? $payload : null;
+            return is_array($payload) ? $payload : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     public function logout(Request $request)

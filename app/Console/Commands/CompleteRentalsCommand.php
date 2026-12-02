@@ -36,6 +36,10 @@ class CompleteRentalsCommand extends Command
                 
                 if ($rental->property->occupied_unit > 0) {
                     $rental->property->decrement('occupied_unit');
+                    $rental->property->refresh();
+                    if ($rental->property->occupied_unit < $rental->property->unit && $rental->property->status === \App\Enums\PropertyStatus::FULL) {
+                        $rental->property->update(['status' => \App\Enums\PropertyStatus::AVAILABLE]);
+                    }
                 }
 
                 ActivityLog::log(

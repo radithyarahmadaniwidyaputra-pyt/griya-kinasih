@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Models\Property;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -30,7 +31,13 @@ class PageController extends Controller
 
     public function detailProperti(string $slug)
     {
-        return view('pages.detail-properti', ['propertyId' => $slug, 'slug' => $slug]);
+        $exists = Property::where('id', $slug)->exists();
+        $statusCode = $exists ? 200 : 404;
+
+        return response()->view('pages.detail-properti', [
+            'propertyId' => $slug,
+            'slug' => $slug,
+        ], $statusCode);
     }
 
     public function review(string $slug)

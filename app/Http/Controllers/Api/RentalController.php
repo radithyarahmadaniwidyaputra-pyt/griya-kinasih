@@ -241,7 +241,7 @@ class RentalController extends Controller
 
         $rental->load(['user', 'property']);
         $reason = $request->input('reason');
-        $inspectUnit = $request->boolean('inspect_unit', false);
+        $inspectUnit = $request->boolean('inspect_unit', true);
 
         $rental->update([
             'status' => RentalStatus::TERMINATED,

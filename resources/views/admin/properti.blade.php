@@ -56,6 +56,7 @@
 
         <div class="pagination">
             <span id="gk-ap-count">0 properti</span>
+            <div class="pagination-pages" id="gk-ap-pages"></div>
         </div>
     </div>
 
@@ -96,14 +97,10 @@
                     <label>Deskripsi</label>
                     <textarea id="gk-ap-desc" rows="3" placeholder="Deskripsi singkat properti..." style="width:100%;border:1px solid #d0d5dd;border-radius:8px;padding:10px 12px;font-family:inherit"></textarea>
                 </div>
-                <div class="modal-row-3">
+                <div class="modal-row">
                     <div class="modal-field">
                         <label>Harga (Rp)</label>
                         <input type="number" id="gk-ap-price" min="0" required placeholder="1200000">
-                    </div>
-                    <div class="modal-field">
-                        <label>Total Unit</label>
-                        <input type="number" id="gk-ap-unit" min="1" required placeholder="10">
                     </div>
                     <div class="modal-field">
                         <label>Status</label>
@@ -112,6 +109,16 @@
                             <option value="penuh">Penuh</option>
                             <option value="perlu_pemeriksaan">Perlu Pemeriksaan</option>
                         </select>
+                    </div>
+                </div>
+                <div class="modal-row">
+                    <div class="modal-field">
+                        <label>Total Unit</label>
+                        <input type="number" id="gk-ap-unit" min="1" required placeholder="10">
+                    </div>
+                    <div class="modal-field">
+                        <label>Unit Tersedia</label>
+                        <input type="number" id="gk-ap-available" min="0" required placeholder="10">
                     </div>
                 </div>
                 <div class="modal-field">
@@ -142,15 +149,28 @@
 (function () {
     GK.onPage('#gk-admin-properti', function () {
         var tbody = document.getElementById('gk-ap-tbody');
+        var pagesEl = document.getElementById('gk-ap-pages');
         var allProps = [];
         var allFacs = [];
         var deletedImages = [];
         var filterType = '';
         var filterStatus = '';
         var filterSearch = '';
+        var currentPage = 1;
+        var lastMeta = { current_page: 1, last_page: 1, total: 0 };
 
         document.getElementById('gk-ap-type').addEventListener('change', function () {
             document.getElementById('gk-ap-duration').value = this.value === 'ruko' ? 'tahunan' : 'bulanan';
+        });
+
+        var unitInput = document.getElementById('gk-ap-unit');
+        var availInput = document.getElementById('gk-ap-available');
+        unitInput.addEventListener('input', function () {
+            var u = parseInt(this.value || '0', 10);
+            availInput.max = String(Math.max(0, u));
+            if (!document.getElementById('gk-ap-id').value || Number(availInput.value) > u) {
+                availInput.value = String(Math.max(0, u));
+            }
         });
 
         async function loadFacilities() {
@@ -173,24 +193,42 @@
             }).join('');
         }
 
-        function renderTable() {
-            var rows = allProps.filter(function (p) {
-                if (filterType && p.type !== filterType) return false;
-                if (filterStatus && p.status !== filterStatus) return false;
-                if (filterSearch) {
-                    var q = filterSearch.toLowerCase();
-                    if ((p.name || '').toLowerCase().indexOf(q) === -1 && (p.address || '').toLowerCase().indexOf(q) === -1) return false;
-                }
-                return true;
-            });
+        function renderPagination() {
+            if (!pagesEl) return;
+            var cur = Number(lastMeta.current_page || 1);
+            var last = Number(lastMeta.last_page || 1);
+            if (last <= 1) {
+                pagesEl.innerHTML = '';
+                return;
+            }
+            var html = '<button type="button" data-ap-page="' + Math.max(1, cur - 1) + '" ' + (cur <= 1 ? 'disabled style="opacity:.5;cursor:not-allowed"' : '') + '>&lsaquo;</button>';
+            for (var p = 1; p <= last; p++) {
+                html += '<button type="button" data-ap-page="' + p + '" class="' + (p === cur ? 'active' : '') + '">' + p + '</button>';
+            }
+            html += '<button type="button" data-ap-page="' + Math.min(last, cur + 1) + '" ' + (cur >= last ? 'disabled style="opacity:.5;cursor:not-allowed"' : '') + '>&rsaquo;</button>';
+            pagesEl.innerHTML = html;
 
-            document.getElementById('gk-ap-count').textContent = 'Menampilkan ' + rows.length + ' properti';
-            if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:32px;color:#667085">Belum ada data properti. Klik "+ Tambah Properti" untuk membuat properti baru.</td></tr>';
+            pagesEl.querySelectorAll('[data-ap-page]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var targetPage = Number(btn.dataset.apPage);
+                    if (targetPage >= 1 && targetPage <= last && targetPage !== currentPage) {
+                        loadProperties(targetPage);
+                    }
+                });
+            });
+        }
+
+        function renderTable() {
+            var total = Number(lastMeta.total !== undefined ? lastMeta.total : allProps.length);
+            document.getElementById('gk-ap-count').textContent = 'Menampilkan ' + allProps.length + ' dari ' + total + ' properti';
+            renderPagination();
+
+            if (!allProps.length) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:32px;color:#667085">Belum ada data properti yang sesuai filter.</td></tr>';
                 return;
             }
 
-            tbody.innerHTML = rows.map(function (p) {
+            tbody.innerHTML = allProps.map(function (p) {
                 var avail = p.available_units !== undefined ? p.available_units : Math.max(0, (p.unit || 0) - (p.occupied_unit || 0));
                 var stBadge = p.status === 'tersedia'
                     ? '<span class="badge-sm badge-tersedia">Tersedia</span>'
@@ -225,7 +263,7 @@
                     var res = await GK.api('/properties/' + encodeURIComponent(b.dataset.delId), { method: 'DELETE' });
                     if (res.ok) {
                         GK.toast('Properti berhasil dihapus.', 'success');
-                        loadProperties();
+                        loadProperties(currentPage);
                     } else {
                         GK.toast(GK.firstError(res), 'error');
                     }
@@ -233,9 +271,16 @@
             });
         }
 
-        async function loadProperties() {
-            var res = await GK.api('/properties?per_page=50');
+        async function loadProperties(page) {
+            currentPage = page || 1;
+            var q = new URLSearchParams({ per_page: '10', page: String(currentPage) });
+            if (filterType) q.set('type', filterType);
+            if (filterStatus) q.set('status', filterStatus);
+            if (filterSearch) q.set('search', filterSearch);
+
+            var res = await GK.api('/properties?' + q.toString());
             allProps = (res.ok && res.data && res.data.data) ? res.data.data : [];
+            lastMeta = (res.ok && res.data && res.data.meta) ? res.data.meta : { current_page: 1, last_page: 1, total: allProps.length };
             renderTable();
         }
 
@@ -250,6 +295,8 @@
             document.getElementById('gk-ap-desc').value = '';
             document.getElementById('gk-ap-price').value = '';
             document.getElementById('gk-ap-unit').value = '1';
+            document.getElementById('gk-ap-available').value = '1';
+            document.getElementById('gk-ap-available').max = '1';
             document.getElementById('gk-ap-status').value = 'tersedia';
             document.getElementById('gk-ap-images').value = '';
             document.getElementById('gk-ap-existing-imgs').innerHTML = '';
@@ -259,6 +306,8 @@
 
         function openEditModal(p) {
             deletedImages = [];
+            var totalUnit = Number(p.unit || 1);
+            var availUnit = p.available_units !== undefined ? Number(p.available_units) : Math.max(0, totalUnit - Number(p.occupied_unit || 0));
             document.getElementById('gk-ap-modal-title').textContent = 'Edit Properti';
             document.getElementById('gk-ap-id').value = p.id;
             document.getElementById('gk-ap-name').value = p.name || '';
@@ -267,7 +316,9 @@
             document.getElementById('gk-ap-address').value = p.address || '';
             document.getElementById('gk-ap-desc').value = p.description || '';
             document.getElementById('gk-ap-price').value = parseInt(p.price || 0, 10);
-            document.getElementById('gk-ap-unit').value = p.unit || 1;
+            document.getElementById('gk-ap-unit').value = String(totalUnit);
+            document.getElementById('gk-ap-available').value = String(availUnit);
+            document.getElementById('gk-ap-available').max = String(totalUnit);
             document.getElementById('gk-ap-status').value = p.status || 'tersedia';
             document.getElementById('gk-ap-images').value = '';
 
@@ -316,15 +367,23 @@
             e.preventDefault();
             var id = document.getElementById('gk-ap-id').value;
             var btn = document.getElementById('gk-ap-save-btn');
+            var totalUnit = Math.max(1, parseInt(document.getElementById('gk-ap-unit').value || '1', 10));
+            var availUnit = Math.max(0, Math.min(totalUnit, parseInt(document.getElementById('gk-ap-available').value || '0', 10)));
+            var occupiedUnit = Math.max(0, totalUnit - availUnit);
+
             var fd = new FormData();
-            if (id) fd.append('_method', 'PATCH');
+            if (id) {
+                fd.append('_method', 'PATCH');
+                fd.append('facilities_submitted', '1');
+            }
             fd.append('name', document.getElementById('gk-ap-name').value.trim());
             fd.append('type', document.getElementById('gk-ap-type').value);
             fd.append('duration', document.getElementById('gk-ap-duration').value);
             fd.append('address', document.getElementById('gk-ap-address').value.trim());
             fd.append('description', document.getElementById('gk-ap-desc').value.trim());
             fd.append('price', document.getElementById('gk-ap-price').value);
-            fd.append('unit', document.getElementById('gk-ap-unit').value);
+            fd.append('unit', String(totalUnit));
+            fd.append('occupied_unit', String(occupiedUnit));
             fd.append('status', document.getElementById('gk-ap-status').value);
 
             document.querySelectorAll('#gk-ap-facilities input:checked').forEach(function (c) {
@@ -348,21 +407,26 @@
             if (res.ok) {
                 closeModal('modal-properti-form');
                 GK.toast(id ? 'Properti diperbarui.' : 'Properti ditambahkan.', 'success');
-                loadProperties();
+                loadProperties(currentPage);
             } else {
                 GK.toast(GK.firstError(res), 'error');
             }
         });
 
+        var searchTimer = null;
         document.getElementById('search-properti').addEventListener('input', function () {
-            filterSearch = this.value.trim();
-            renderTable();
+            clearTimeout(searchTimer);
+            var val = this.value.trim();
+            searchTimer = setTimeout(function () {
+                filterSearch = val;
+                loadProperties(1);
+            }, 250);
         });
         document.querySelectorAll('#dropdown-tipe .custom-dropdown-menu button').forEach(function (b) {
             b.addEventListener('click', function () {
                 selectDropdown('dropdown-tipe', 'label-tipe', b.textContent, function () {
                     filterType = b.dataset.val || '';
-                    renderTable();
+                    loadProperties(1);
                 });
             });
         });
@@ -370,12 +434,12 @@
             b.addEventListener('click', function () {
                 selectDropdown('dropdown-status', 'label-status', b.textContent, function () {
                     filterStatus = b.dataset.val || '';
-                    renderTable();
+                    loadProperties(1);
                 });
             });
         });
 
-        Promise.all([loadFacilities(), loadProperties()]);
+        Promise.all([loadFacilities(), loadProperties(1)]);
     });
 })();
 </script>

@@ -47,15 +47,18 @@
     </div>
 
     {{-- Review Section --}}
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:66px">
-        <div>
-            <div class="section-label">REVIEW</div>
-            <h2 style="margin-top:4px;font-size:clamp(26px,3vw,32px);line-height:42px;font-weight:400;color:#182230">Ulasan Pengguna</h2>
+    <div id="gk-dp-reviews-section">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:66px">
+            <div>
+                <div class="section-label">REVIEW</div>
+                <h2 style="margin-top:4px;font-size:clamp(26px,3vw,32px);line-height:42px;font-weight:400;color:#182230">Ulasan Pengguna</h2>
+                <div id="gk-dp-avg-rating" style="display:none;margin-top:4px;font-size:14px;color:#475467;font-weight:600"></div>
+            </div>
+            <a href="{{ route('review', $propertyId ?? $slug) }}" class="btn-outline btn-lg" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;width:140px;margin-bottom:-2px">Lihat Semua</a>
         </div>
-        <a href="{{ route('review', $propertyId ?? $slug) }}" class="btn-outline btn-lg" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;width:140px;margin-bottom:-2px">Lihat Semua</a>
-    </div>
-    <div id="gk-dp-reviews" style="display:flex;flex-direction:column;gap:12px;margin-top:20px">
-        <div class="review-card"><div class="review-text">Memuat ulasan...</div></div>
+        <div id="gk-dp-reviews" style="display:flex;flex-direction:column;gap:12px;margin-top:20px">
+            <div class="review-card"><div class="review-text">Memuat ulasan...</div></div>
+        </div>
     </div>
 </section>
 
@@ -100,8 +103,15 @@
         ]);
 
         if (!propRes.ok || !propRes.data) {
+            document.title = 'Properti Tidak Ditemukan - Griya Kinasih';
+            var subEl = document.getElementById('gk-dp-subtitle');
+            if (subEl) subEl.textContent = 'Properti tidak ditemukan.';
+            var layoutEl = root.querySelector('.detail-layout');
+            if (layoutEl) layoutEl.style.display = 'none';
+            var revSectionEl = document.getElementById('gk-dp-reviews-section');
+            if (revSectionEl) revSectionEl.style.display = 'none';
             var errEl = document.getElementById('gk-dp-error');
-            errEl.textContent = 'Properti tidak ditemukan.';
+            errEl.innerHTML = '<div>Properti tidak ditemukan atau sudah tidak tersedia.</div><div style="margin-top:12px"><a href="/properti" class="btn-primary" style="text-decoration:none;display:inline-flex;align-items:center;height:38px;padding:0 16px">Kembali ke Katalog Properti</a></div>';
             errEl.style.display = 'block';
             return;
         }
@@ -189,6 +199,11 @@
         }
 
         // Reviews
+        var avgRatingEl = document.getElementById('gk-dp-avg-rating');
+        if (avgRatingEl && Number(p.reviews_count || 0) > 0) {
+            avgRatingEl.textContent = '★ ' + Number(p.average_rating || 0).toFixed(1) + ' (' + p.reviews_count + ' ulasan)';
+            avgRatingEl.style.display = 'block';
+        }
         var revWrap = document.getElementById('gk-dp-reviews');
         var reviews = (revRes.ok && revRes.data && revRes.data.data) ? revRes.data.data : [];
         if (!reviews.length) {

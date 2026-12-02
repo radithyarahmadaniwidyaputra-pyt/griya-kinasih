@@ -86,13 +86,8 @@
 <script>
 (function () {
     GK.onPage('#gk-admin-dashboard', async function () {
-        var year = new Date().getFullYear();
-        var curMonth = new Date().getMonth() + 1;
-        document.getElementById('gk-ad-chart-sub').textContent = 'Pendapatan pembayaran tahun ' + year;
-
-        var [statRes, sumRes, logRes] = await Promise.all([
+        var [statRes, logRes] = await Promise.all([
             GK.api('/reports/statistics'),
-            GK.api('/reports/annual-summary?year=' + year),
             GK.api('/activity-logs?per_page=6')
         ]);
 
@@ -114,14 +109,12 @@
         }
 
         var chartEl = document.getElementById('gk-ad-chart');
-        var rows = (sumRes.ok && sumRes.data) ? (sumRes.data.data || sumRes.data || []) : [];
-        if (Array.isArray(rows) && rows.length) {
-            var startIdx = Math.max(0, curMonth - 6);
-            var slice = rows.slice(startIdx, startIdx + 6);
+        var slice = (statRes.ok && statRes.data && Array.isArray(statRes.data.last_6_months)) ? statRes.data.last_6_months : [];
+        if (slice.length) {
             var maxRev = Math.max.apply(null, slice.map(function (m) { return Number(m.revenue || 0); }).concat([1]));
             chartEl.innerHTML = slice.map(function (m) {
                 var h = Math.max(8, Math.round((Number(m.revenue || 0) / maxRev) * 160));
-                return '<div class="chart-bar-group" title="' + GK.esc(m.month_name + ': ' + GK.rupiah(m.revenue)) + '">' +
+                return '<div class="chart-bar-group" title="' + GK.esc(m.month_name + ' ' + (m.year || '') + ': ' + GK.rupiah(m.revenue)) + '">' +
                     '<div class="chart-bar" style="height:' + h + 'px"></div>' +
                     '<div class="chart-bar-label">' + GK.esc((m.month_name || '').slice(0, 3)) + '</div>' +
                 '</div>';
@@ -140,7 +133,7 @@
                 var c = dotColors[l.type] || '#1f653e';
                 return '<div class="activity-item">' +
                     '<div class="activity-dot" style="background:' + c + '"></div>' +
-                    '<div class="activity-text"><strong>' + GK.esc(l.title) + '</strong>' + (l.message ? ' — ' + GK.esc(l.message) : '') + ' <span style="color:#98a2b3;font-size:11px">(' + GK.esc(GK.dateTime(l.created_at)) + ')</span></div>' +
+                    '<div class="activity-text"><strong>' + GK.esc(l.title) + '</strong>' + (l.message ? ' - ' + GK.esc(l.message) : '') + ' <span style="color:#98a2b3;font-size:11px">(' + GK.esc(GK.dateTime(l.created_at)) + ')</span></div>' +
                 '</div>';
             }).join('');
         }

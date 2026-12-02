@@ -79,10 +79,10 @@ class PropertyController extends Controller
     public function update(UpdatePropertyRequest $request, Property $property): JsonResponse
     {
         $validated = $request->validated();
-        $facilities = $validated['facilities'] ?? null;
+        $facilities = $validated['facilities'] ?? ($request->boolean('facilities_submitted') ? [] : null);
         $deletedImages = $validated['deleted_images'] ?? [];
         $images = $request->file('images', []);
-        unset($validated['facilities'], $validated['images'], $validated['deleted_images']);
+        unset($validated['facilities'], $validated['facilities_submitted'], $validated['images'], $validated['deleted_images']);
         $explicitStatus = $validated['status'] ?? null;
         $property->update($validated);
         $property->refresh();

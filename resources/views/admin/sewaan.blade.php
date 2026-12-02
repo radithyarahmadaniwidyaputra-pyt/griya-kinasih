@@ -3,10 +3,8 @@
 
 @push('css')
 <style>
-.btn-action-stop { border-color:#d92d20!important; color:#d92d20!important; position:relative; overflow:hidden; transition:all .2s; }
-.btn-action-stop.holding { background:#fee4e2!important; }
-.btn-action-stop.holding::after { content:''; position:absolute; left:0; bottom:0; height:3px; background:#d92d20; animation:stopProgress 1.5s linear forwards; }
-@keyframes stopProgress { from{width:0} to{width:100%} }
+.btn-action-stop { border-color:#d92d20!important; color:#d92d20!important; transition:all .2s; }
+.btn-action-stop:hover { background:#fef2f2!important; }
 .btn-admin-danger { height:40px; padding:0 18px; border:none; border-radius:8px; background:#d92d20; color:#fff; font-size:13px; font-weight:600; font-family:inherit; cursor:pointer; }
 .btn-admin-danger:hover { background:#b42318; }
 </style>
@@ -61,26 +59,34 @@
 
     {{-- Modal Detail Penyewa --}}
     <div class="modal-overlay" id="modal-detail-penyewa">
-        <div class="modal-card">
+        <div class="modal-card" style="max-width:620px;max-height:90vh;overflow-y:auto">
             <div class="modal-header">
                 <h2 class="modal-title">Detail Penyewa</h2>
                 <button type="button" class="modal-close" onclick="closeModal('modal-detail-penyewa')">&times;</button>
             </div>
-            <div class="modal-field"><label>ID Sewaan</label><input type="text" id="det-id" readonly></div>
+            <div class="modal-row">
+                <div class="modal-field"><label>ID Sewaan</label><input type="text" id="det-id" readonly></div>
+                <div class="modal-field"><label>Status Penyewa</label><input type="text" id="det-tenant-status" readonly></div>
+            </div>
             <div class="modal-row">
                 <div class="modal-field"><label>Nama Lengkap</label><input type="text" id="det-nama" readonly></div>
-                <div class="modal-field"><label>No. WhatsApp</label><input type="text" id="det-wa" readonly></div>
+                <div class="modal-field"><label>No. WhatsApp / Email</label><input type="text" id="det-wa" readonly></div>
             </div>
             <div class="modal-field"><label>Properti</label><input type="text" id="det-properti" readonly></div>
             <div class="modal-row">
                 <div class="modal-field"><label>Tipe</label><input type="text" id="det-tipe" readonly></div>
-                <div class="modal-field"><label>Status</label><input type="text" id="det-status" readonly></div>
+                <div class="modal-field"><label>Status Sewaan</label><input type="text" id="det-status" readonly></div>
             </div>
             <div class="modal-row">
                 <div class="modal-field"><label>Periode Sewa</label><input type="text" id="det-periode" readonly></div>
                 <div class="modal-field"><label>Harga / Periode</label><input type="text" id="det-harga" readonly></div>
             </div>
             <div class="modal-field" id="det-reason-wrap" style="display:none"><label>Alasan Penghentian</label><input type="text" id="det-reason" readonly></div>
+            <div class="modal-field" id="det-term-at-wrap" style="display:none"><label>Waktu Penghentian</label><input type="text" id="det-term-at" readonly></div>
+            <div class="modal-field" style="margin-top:18px">
+                <label>Riwayat Tagihan &amp; Pembayaran / Invoice A4</label>
+                <div id="det-history-wrap" style="border:1px solid #eceef2;border-radius:8px;padding:10px 12px;background:#f9fafb;font-size:12px;color:#475467;display:flex;flex-direction:column;gap:8px">-</div>
+            </div>
             <div class="modal-footer">
                 <button type="button" class="btn-admin-outline" onclick="closeModal('modal-detail-penyewa')">Tutup</button>
             </div>
@@ -99,11 +105,12 @@
             <div class="modal-field"><label>Properti</label><input type="text" id="stop-properti" readonly></div>
             <div class="modal-field">
                 <label>Alasan Penghentian <span style="color:#d92d20">*</span></label>
-                <textarea id="stop-alasan" rows="3" placeholder="Masukkan alasan penghentian sewaan (min 5 karakter)..." style="width:100%;border:1px solid #d0d5dd;border-radius:8px;padding:10px 12px;font-family:inherit"></textarea>
+                <textarea id="stop-alasan" rows="3" placeholder="Masukkan alasan penghentian sewaan (wajib, minimal 5 karakter)..." style="width:100%;border:1px solid #d0d5dd;border-radius:8px;padding:10px 12px;font-family:inherit"></textarea>
+                <div id="stop-alasan-err" role="alert" style="display:none;color:#b42318;font-size:12px;margin-top:4px;font-weight:500"></div>
             </div>
             <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#344054;margin-top:8px;cursor:pointer">
                 <input type="checkbox" id="stop-inspect" checked>
-                Set status properti menjadi "Perlu Pemeriksaan" setelah dihentikan
+                Set status unit / properti menjadi "Perlu Pemeriksaan" setelah dihentikan
             </label>
             <div class="modal-footer">
                 <button type="button" class="btn-admin-outline" onclick="closeModal('modal-stop-sewaan')">Batal</button>
@@ -122,7 +129,40 @@
         var allRentals = [];
         var filterStatus = '';
         var filterSearch = '';
-        var holdTimer = null;
+
+        function renderDetailHistory(r) {
+            var wrap = document.getElementById('det-history-wrap');
+            var bills = Array.isArray(r.bills) ? r.bills : [];
+            if (!bills.length) {
+                wrap.innerHTML = '<div style="color:#667085">Belum ada tagihan maupun pembayaran tercatat.</div>';
+                return;
+            }
+            wrap.innerHTML = bills.map(function (b) {
+                var bm = GK.billStatusMeta(b.status);
+                var pays = Array.isArray(b.payments) ? b.payments : [];
+                var payHtml = pays.length
+                    ? pays.map(function (py) {
+                        var pm = GK.paymentStatusMeta(py.status);
+                        var invUrl = '/pembayaran/' + encodeURIComponent(py.id) + '/invoice';
+                        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px dashed #e4e7ec">' +
+                            '<span>' + GK.esc(py.id) + ' (' + GK.esc((py.payment_type || 'Midtrans').toUpperCase()) + ') · <strong style="color:' + pm.color + '">' + GK.esc(pm.label) + '</strong></span>' +
+                            '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
+                                '<a href="' + invUrl + '" target="_blank" class="btn-action" style="text-decoration:none">Pratinjau / Cetak Invoice</a>' +
+                                '<a href="' + invUrl + '?format=pdf" class="btn-action" style="text-decoration:none">Unduh PDF</a>' +
+                            '</span>' +
+                        '</div>';
+                    }).join('')
+                    : '<div style="margin-top:4px;color:#667085">Belum ada transaksi pembayaran pada tagihan ini.</div>';
+
+                return '<div style="background:#fff;border:1px solid #eceef2;border-radius:6px;padding:8px 10px">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+                        '<strong>Tagihan ' + GK.esc(b.id) + ' (' + GK.esc(GK.shortDate(b.period_start)) + ' - ' + GK.esc(GK.shortDate(b.period_end)) + ')</strong>' +
+                        '<span style="color:' + bm.color + ';font-weight:600">' + GK.esc(GK.rupiah(b.amount)) + ' · ' + GK.esc(bm.label) + '</span>' +
+                    '</div>' +
+                    payHtml +
+                '</div>';
+            }).join('');
+        }
 
         function renderTable() {
             var rows = allRentals.filter(function (r) {
@@ -158,7 +198,7 @@
                     '<td>' +
                         '<button type="button" class="btn-action" data-det-id="' + GK.esc(r.id) + '">Detail</button> ' +
                         (canBill ? '<button type="button" class="btn-action" data-bill-id="' + GK.esc(r.id) + '">+ Tagihan</button> ' : '') +
-                        (canStop ? '<button type="button" class="btn-action btn-action-stop" data-stop-id="' + GK.esc(r.id) + '" title="Tahan 1.5 detik untuk menghentikan">Stop</button>' : '') +
+                        (canStop ? '<button type="button" class="btn-action btn-action-stop" data-stop-id="' + GK.esc(r.id) + '">Stop</button>' : '') +
                     '</td>' +
                 '</tr>';
             }).join('');
@@ -169,21 +209,33 @@
                     if (!r) return;
                     var u = r.user || {};
                     var p = r.property || {};
+                    var tenantStatus = (r.status === 'aktif') ? 'Aktif' : ((r.status === 'dihentikan' || r.status === 'selesai' || r.status === 'batal') ? 'Nonaktif' : 'Menunggu Aktivasi');
                     document.getElementById('det-id').value = r.id;
+                    document.getElementById('det-tenant-status').value = tenantStatus;
                     document.getElementById('det-nama').value = u.name || '-';
-                    document.getElementById('det-wa').value = u.phone_number || u.email || '-';
+                    document.getElementById('det-wa').value = [u.phone_number, u.email].filter(Boolean).join(' / ') || '-';
                     document.getElementById('det-properti').value = p.name || '-';
                     document.getElementById('det-tipe').value = p.type === 'ruko' ? 'Ruko' : 'Kos';
                     document.getElementById('det-status').value = GK.rentalStatusMeta(r.status).label;
                     document.getElementById('det-periode').value = GK.shortDate(r.start_date) + ' - ' + GK.shortDate(r.end_date);
                     document.getElementById('det-harga').value = GK.rupiah(p.price);
+
                     var rw = document.getElementById('det-reason-wrap');
+                    var tw = document.getElementById('det-term-at-wrap');
                     if (r.termination_reason) {
                         rw.style.display = 'block';
                         document.getElementById('det-reason').value = r.termination_reason;
                     } else {
                         rw.style.display = 'none';
                     }
+                    if (r.terminated_at) {
+                        tw.style.display = 'block';
+                        document.getElementById('det-term-at').value = GK.dateTime(r.terminated_at);
+                    } else {
+                        tw.style.display = 'none';
+                    }
+
+                    renderDetailHistory(r);
                     openModal('modal-detail-penyewa');
                 });
             });
@@ -193,36 +245,27 @@
                     b.disabled = true;
                     var res = await GK.api('/rentals/' + encodeURIComponent(b.dataset.billId) + '/generate-next-bill', { method: 'POST' });
                     b.disabled = false;
-                    if (res.ok) GK.toast(res.message || 'Tagihan diterbitkan.', 'success');
-                    else GK.toast(GK.firstError(res), 'error');
+                    if (res.ok) {
+                        GK.toast(res.message || 'Tagihan diterbitkan.', 'success');
+                        loadRentals();
+                    } else {
+                        GK.toast(GK.firstError(res), 'error');
+                    }
                 });
             });
 
             tbody.querySelectorAll('[data-stop-id]').forEach(function (b) {
-                function cancelHold() {
-                    clearTimeout(holdTimer);
-                    b.classList.remove('holding');
-                }
-                b.addEventListener('mousedown', function () {
+                b.addEventListener('click', function () {
                     var r = allRentals.find(function (x) { return x.id === b.dataset.stopId; });
                     if (!r) return;
-                    b.classList.add('holding');
-                    holdTimer = setTimeout(function () {
-                        b.classList.remove('holding');
-                        document.getElementById('stop-rental-id').value = r.id;
-                        document.getElementById('stop-nama').value = (r.user && r.user.name) || '-';
-                        document.getElementById('stop-properti').value = (r.property && r.property.name) || '-';
-                        document.getElementById('stop-alasan').value = '';
-                        openModal('modal-stop-sewaan');
-                    }, 1500);
-                });
-                b.addEventListener('mouseup', cancelHold);
-                b.addEventListener('mouseleave', cancelHold);
-                b.addEventListener('click', function () {
-                    // Fallback accessible click info
-                    if (!b.classList.contains('holding')) {
-                        GK.toast('Tahan tombol Stop selama 1,5 detik untuk membuka konfirmasi.', 'info');
-                    }
+                    document.getElementById('stop-rental-id').value = r.id;
+                    document.getElementById('stop-nama').value = (r.user && r.user.name) || '-';
+                    document.getElementById('stop-properti').value = (r.property && r.property.name) || '-';
+                    document.getElementById('stop-alasan').value = '';
+                    var errEl = document.getElementById('stop-alasan-err');
+                    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+                    document.getElementById('stop-inspect').checked = true;
+                    openModal('modal-stop-sewaan');
                 });
             });
         }
@@ -231,10 +274,20 @@
             var id = document.getElementById('stop-rental-id').value;
             var reason = document.getElementById('stop-alasan').value.trim();
             var inspect = document.getElementById('stop-inspect').checked;
+            var errEl = document.getElementById('stop-alasan-err');
+
+            if (!reason) {
+                if (errEl) { errEl.textContent = 'Alasan penghentian wajib diisi.'; errEl.style.display = 'block'; }
+                GK.toast('Alasan penghentian wajib diisi.', 'error');
+                return;
+            }
             if (reason.length < 5) {
+                if (errEl) { errEl.textContent = 'Alasan penghentian minimal 5 karakter.'; errEl.style.display = 'block'; }
                 GK.toast('Alasan penghentian minimal 5 karakter.', 'error');
                 return;
             }
+            if (errEl) errEl.style.display = 'none';
+
             this.disabled = true;
             var res = await GK.api('/rentals/' + encodeURIComponent(id) + '/terminate', {
                 method: 'POST',
@@ -246,7 +299,9 @@
                 GK.toast('Sewaan berhasil dihentikan.', 'success');
                 loadRentals();
             } else {
-                GK.toast(GK.firstError(res), 'error');
+                var msg = GK.firstError(res);
+                if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+                GK.toast(msg, 'error');
             }
         });
 

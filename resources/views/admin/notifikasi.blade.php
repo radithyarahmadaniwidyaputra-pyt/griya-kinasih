@@ -40,7 +40,8 @@
                 </div>
                 <div class="modal-field">
                     <label>Target Penerima</label>
-                    <select id="notif-input-target" style="width:100%;height:42px;border:1px solid #d0d5dd;border-radius:8px;padding:0 12px;font-family:inherit">
+                    <select id="notif-input-target" required style="width:100%;height:42px;border:1px solid #d0d5dd;border-radius:8px;padding:0 12px;font-family:inherit">
+                        <option value="">-- Pilih Target Penerima --</option>
                         <option value="all">Semua Pengguna</option>
                         <option value="active_tenants">Penghuni Aktif</option>
                         <option value="waiting_list">Waiting List</option>
@@ -135,6 +136,11 @@
             var message = document.getElementById('notif-input-pesan').value.trim();
             var target = document.getElementById('notif-input-target').value;
             var sendNow = document.getElementById('notif-input-send-now').checked;
+
+            if (!title || !message || !target) {
+                GK.toast('Target penerima, judul, dan pesan wajib diisi.', 'error');
+                return;
+            }
 
             btn.disabled = true;
             btn.textContent = 'Memproses...';

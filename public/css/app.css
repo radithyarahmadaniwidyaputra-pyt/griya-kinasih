@@ -330,7 +330,8 @@ img{display:block;max-width:100%}
 .mt-0{margin-top:0}.mt-1{margin-top:4px}.mt-2{margin-top:8px}.mt-3{margin-top:12px}.mt-4{margin-top:16px}.mt-5{margin-top:24px}
 
 /* Modal */
-.modal-overlay{position:fixed;inset:0;z-index:50;background:rgba(17,24,39,.45);display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(2px)}
+.modal-overlay{position:fixed;inset:0;z-index:50;background:rgba(17,24,39,.45);display:none;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(2px)}
+.modal-overlay.show{display:flex}
 .modal-card{width:100%;max-width:440px;background:#fff;border-radius:16px;box-shadow:0 20px 50px rgba(16,24,40,.2);padding:28px}
 
 /* Navbar notification bell */
@@ -339,6 +340,14 @@ img{display:block;max-width:100%}
 .notif-bell-btn:hover{background:#f9fafb}
 .notif-bell-badge{position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#b64426;color:#fff;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;line-height:1}
 
+.avatar-pill-btn{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border-radius:999px;border:1px solid #eceef2;background:#fff;cursor:pointer;font-family:inherit;transition:background .18s ease,border-color .18s ease}
+.avatar-pill-btn:hover{background:#f9fafb;border-color:#d0d5dd}
+.nav-user-name{font-size:13px;font-weight:600;color:#182230;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.account-dropdown{position:absolute;top:calc(100% + 10px);right:0;width:230px;background:#fff;border:1px solid #eceef2;border-radius:12px;box-shadow:0 8px 32px rgba(16,24,40,.16);z-index:100;display:none;overflow:hidden}
+.account-dropdown.open{display:block}
+.account-dd-item{display:block;padding:10px 14px;font-size:13px;color:#344054;text-decoration:none;transition:background .15s ease}
+.account-dd-item:hover{background:#f9fafb;color:#182230}
+@media(max-width:640px){.nav-user-name{display:none}}
 /* Notification dropdown panel */
 .notif-dropdown{position:absolute;top:calc(100% + 10px);right:0;width:368px;background:#fff;border:1px solid #eceef2;border-radius:14px;box-shadow:0 8px 32px rgba(16,24,40,.16);z-index:100;display:none;overflow:hidden}
 .notif-dropdown.open{display:block}

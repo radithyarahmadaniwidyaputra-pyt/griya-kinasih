@@ -11,12 +11,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="preload" href="{{ asset('css/admin.css') }}" as="style">
-    <link rel="stylesheet" href="{{ asset('css/admin.css') }}">
+    <link rel="preload" href="{{ asset('css/admin.css') }}?v=2" as="style">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=2">
     <script>
         window.__GK_SESSION_USER__ = @json(session('user'));
     </script>
-    <script src="{{ asset('js/gk-api.js') }}"></script>
+    <script src="{{ asset('js/gk-api.js') }}?v=2"></script>
     <script type="module">import"https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.4/dist/turbo.es2017-esm.min.js";</script>
     <style>.turbo-progress-bar{height:3px;background:#1f653e}</style>
     @stack('css')
@@ -80,7 +80,7 @@
     {{-- Main Container --}}
     <div class="admin-main">
         <header class="admin-header" id="admin-header" style="justify-content:space-between">
-            <a href="{{ route('beranda') }}" class="btn-admin-outline" style="height:34px;font-size:12px">Lihat Website</a>
+            <a href="{{ route('beranda') }}" data-turbo="false" class="btn-admin-outline" style="height:34px;font-size:12px">Lihat Website</a>
             <div class="header-user">
                 <div class="header-avatar" id="gk-admin-avatar">{{ session('user.initials', 'A') }}</div>
                 <span id="gk-admin-name">{{ session('user.name', 'Admin Griya Kinasih') }}</span>
@@ -156,16 +156,33 @@ function selectDropdown(dropdownId, labelId, value, callback) {
     if (typeof callback === 'function') callback(value);
 }
 
+function cleanupCrossLayoutStyles() {
+    document.querySelectorAll('link[rel="stylesheet"], link[rel="preload"]').forEach(function(link) {
+        var href = link.getAttribute('href') || '';
+        if (href.indexOf('css/app.css') !== -1) {
+            link.remove();
+        }
+    });
+}
+
 function openModal(id) {
     var m = document.getElementById(id);
-    if (m) m.classList.add('show');
+    if (m) {
+        m.style.display = '';
+        m.classList.add('show');
+    }
     document.body.style.overflow = 'hidden';
 }
 
 function closeModal(id) {
     var m = document.getElementById(id);
-    if (m) m.classList.remove('show');
-    document.body.style.overflow = '';
+    if (m) {
+        m.classList.remove('show');
+        m.style.display = '';
+    }
+    if (!document.querySelector('.modal-overlay.show')) {
+        document.body.style.overflow = '';
+    }
 }
 
 if (!window._gkAdminListenersInited) {
@@ -177,12 +194,24 @@ if (!window._gkAdminListenersInited) {
         });
     });
 
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal-overlay.show').forEach(function(m) {
+                m.classList.remove('show');
+                m.style.display = '';
+            });
+            document.body.style.overflow = '';
+        }
+    });
+
     document.addEventListener('DOMContentLoaded', function() {
+        cleanupCrossLayoutStyles();
         updateSidebarActive();
         initPageListeners();
     });
 
     document.addEventListener('turbo:load', function() {
+        cleanupCrossLayoutStyles();
         updateSidebarActive();
         initPageListeners();
         document.body.style.overflow = '';

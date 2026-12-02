@@ -27,6 +27,7 @@ class StoreRentalRequest extends FormRequest
                 "before_or_equal:{$maxStartDate}",
             ],
             'duration_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:12'],
+            'agreed' => ['sometimes', 'accepted'],
         ];
     }
 
@@ -36,6 +37,7 @@ class StoreRentalRequest extends FormRequest
             'start_date.after_or_equal' => 'Tanggal mulai sewa tidak boleh sebelum hari ini.',
             'start_date.before_or_equal' => 'Tanggal mulai sewa maksimal adalah H+7 (7 hari dari hari ini).',
             'duration_count.min' => 'Durasi sewa minimal adalah 1 periode.',
+            'agreed.accepted' => 'Anda harus menyetujui detail booking dan ketentuan sewa Griya Kinasih terlebih dahulu.',
         ];
     }
 

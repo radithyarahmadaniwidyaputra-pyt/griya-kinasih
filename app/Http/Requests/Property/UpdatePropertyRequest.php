@@ -25,6 +25,7 @@ class UpdatePropertyRequest extends FormRequest
             'duration' => ['sometimes', 'string', Rule::enum(PropertyDuration::class)],
             'facilities' => ['sometimes', 'array'],
             'facilities.*' => ['string', 'exists:facilities,id'],
+            'facilities_submitted' => ['sometimes', 'boolean'],
             'images' => ['sometimes', 'array'],
             'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'deleted_images' => ['sometimes', 'array'],

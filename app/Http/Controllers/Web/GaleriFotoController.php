@@ -31,17 +31,21 @@ class GaleriFotoController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'photos'   => 'required|array|min:1',
-            'photos.*' => 'image|mimes:jpeg,png,jpg|max:10240',
-            'titles'   => 'required|array|min:1',
-            'titles.*' => 'required|string|max:255',
-            'caption'  => 'nullable|string|max:1000',
-            'desc'     => 'nullable|string|max:1000',
+            'photos'    => 'required|array|min:1',
+            'photos.*'  => 'image|mimes:jpeg,png,jpg|max:10240',
+            'titles'    => 'required|array|min:1',
+            'titles.*'  => 'required|string|max:255',
+            'caption'   => 'nullable|string|max:1000',
+            'desc'      => 'nullable|string|max:1000',
+            'order'     => 'nullable|integer|min:0',
+            'is_active' => 'nullable',
         ]);
 
         $files   = $request->file('photos');
         $titles  = $request->input('titles');
         $caption = $request->input('caption', $request->input('desc', ''));
+        $baseOrder = (int) $request->input('order', 0);
+        $isActive = $request->has('is_active') ? $request->boolean('is_active') : true;
 
         foreach ($files as $i => $file) {
             $path = $file->store('galleries', 'public');
@@ -50,14 +54,15 @@ class GaleriFotoController extends Controller
                 'title'      => $titles[$i] ?? pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
                 'caption'    => $caption,
                 'image_path' => $path,
-                'order'      => 0,
-                'is_active'  => false,
+                'order'      => $baseOrder + $i,
+                'is_active'  => $isActive,
             ]);
         }
 
         $count = count($files);
+        $statusWord = $isActive ? 'dan dipublikasikan ke Beranda' : 'sebagai draf';
         return redirect()->route('admin.galeri')
-            ->with('galeri_msg', "{$count} foto berhasil ditambahkan sebagai draf.");
+            ->with('galeri_msg', "{$count} foto berhasil ditambahkan {$statusWord}.");
     }
 
     public function show(Gallery $foto)
@@ -82,6 +87,7 @@ class GaleriFotoController extends Controller
             'title'   => 'required|string|max:255',
             'caption' => 'nullable|string|max:1000',
             'desc'    => 'nullable|string|max:1000',
+            'order'   => 'nullable|integer|min:0',
             'photo'   => 'nullable|image|mimes:jpeg,png,jpg|max:10240',
         ]);
 
@@ -94,9 +100,12 @@ class GaleriFotoController extends Controller
 
         $foto->title   = $request->input('title');
         $foto->caption = $request->input('caption', $request->input('desc', ''));
+        if ($request->has('order')) {
+            $foto->order = (int) $request->input('order', 0);
+        }
 
         if ($request->has('publish')) {
-            $foto->is_active = true;
+            $foto->is_active = $request->input('publish') === '0' ? false : true;
         }
 
         $foto->save();

@@ -29,17 +29,9 @@ use Illuminate\Support\Str;
 
 class PaymentController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    private function applyPaymentFilters($query, Request $request, bool $includeSearch = true): void
     {
-        $query = Payment::with(['bill.rental.user', 'bill.rental.property']);
-
-        if ($request->user()->role !== Role::ADMIN) {
-            $query->whereHas('bill.rental', function ($q) use ($request) {
-                $q->where('user_id', $request->user()->id);
-            });
-        }
-
-        if ($search = $request->query('search')) {
+        if ($includeSearch && ($search = $request->query('search'))) {
             $query->where(function ($q) use ($search) {
                 $q->where('id', 'like', "%{$search}%")
                   ->orWhere('transaction_id', 'like', "%{$search}%")
@@ -63,7 +55,23 @@ class PaymentController extends Controller
         }
 
         if ($method = ($request->query('method') ?? $request->query('payment_type'))) {
-            $query->where('payment_type', 'like', "%{$method}%");
+            $normalizedMethod = strtolower(trim((string) $method));
+            $aliases = [
+                'ewallet' => ['gopay', 'shopeepay', 'dana', 'ovo', 'linkaja', 'ewallet'],
+                'bank_transfer' => ['bank_transfer', 'echannel', 'bca_va', 'bni_va', 'bri_va', 'permata_va', 'cimb_va', 'va'],
+                'qris' => ['qris'],
+            ];
+
+            if (isset($aliases[$normalizedMethod])) {
+                $terms = $aliases[$normalizedMethod];
+                $query->where(function ($q) use ($terms) {
+                    foreach ($terms as $term) {
+                        $q->orWhere('payment_type', 'like', "%{$term}%");
+                    }
+                });
+            } else {
+                $query->where('payment_type', 'like', "%{$method}%");
+            }
         }
 
         if ($fromDate = $request->query('from_date')) {
@@ -73,6 +81,19 @@ class PaymentController extends Controller
         if ($toDate = $request->query('to_date')) {
             $query->whereDate('created_at', '<=', $toDate);
         }
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $query = Payment::with(['bill.rental.user', 'bill.rental.property']);
+
+        if ($request->user()->role !== Role::ADMIN) {
+            $query->whereHas('bill.rental', function ($q) use ($request) {
+                $q->where('user_id', $request->user()->id);
+            });
+        }
+
+        $this->applyPaymentFilters($query, $request);
 
         $payments = $query->latest()->paginate($request->query('per_page', 10));
 
@@ -422,7 +443,8 @@ class PaymentController extends Controller
                 $user->notify(new GeneralNotification("Pembayaran Tagihan Gagal/Kedaluwarsa", $msg, 'notify_payment'));
             }
 
-            if ($rental->status === RentalStatus::PAYMENT) {
+            $shouldCancelRental = in_array($status, [PaymentStatus::EXPIRED, PaymentStatus::CANCELLED], true);
+            if ($rental->status === RentalStatus::PAYMENT && $shouldCancelRental) {
                 $rental->update(['status' => RentalStatus::CANCELLED]);
                 $bill->update(['status' => BillStatus::CANCELLED]);
 
@@ -506,17 +528,7 @@ class PaymentController extends Controller
     {
         $query = Payment::with(['bill.rental.user', 'bill.rental.property']);
 
-        if ($status = $request->query('status')) {
-            $query->where('status', $status);
-        }
-
-        if ($fromDate = $request->query('from_date')) {
-            $query->whereDate('created_at', '>=', $fromDate);
-        }
-
-        if ($toDate = $request->query('to_date')) {
-            $query->whereDate('created_at', '<=', $toDate);
-        }
+        $this->applyPaymentFilters($query, $request);
 
         $payments = $query->latest()->get();
 

@@ -28,6 +28,7 @@
                         <button type="button" data-val="menunggu">Pending</button>
                         <button type="button" data-val="gagal">Gagal</button>
                         <button type="button" data-val="kedaluwarsa">Kedaluwarsa</button>
+                        <button type="button" data-val="batal">Dibatalkan</button>
                     </div>
                 </div>
                 <div class="custom-dropdown" id="dropdown-pem-metode">
@@ -165,6 +166,8 @@
         document.getElementById('gk-apay-export').addEventListener('click', function () {
             var q = new URLSearchParams();
             if (filterStatus) q.set('status', filterStatus);
+            if (filterMethod) q.set('method', filterMethod);
+            if (filterSearch) q.set('search', filterSearch);
             GK.download('/payments/export/csv?' + q.toString(), 'transaksi-pembayaran.csv');
         });
 

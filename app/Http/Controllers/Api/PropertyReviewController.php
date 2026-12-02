@@ -144,7 +144,7 @@ class PropertyReviewController extends Controller
             'average_rating' => round((float) $averageRating, 1),
             'five_star_reviews' => $fiveStarCount,
             'below_three_reviews' => $belowThreeCount,
-            'rating_distribution' => $distribution,
+            'rating_distribution' => (object) $distribution,
         ];
 
         return ApiResponse::success(

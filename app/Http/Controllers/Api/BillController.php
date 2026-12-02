@@ -84,6 +84,9 @@ class BillController extends Controller
         if ($bill->status === BillStatus::PAID) {
             return ApiResponse::error('Tagihan ini sudah lunas, pengingat tidak dapat dikirimkan.', null, 400);
         }
+        if ($bill->status === BillStatus::CANCELLED) {
+            return ApiResponse::error('Tagihan yang sudah dibatalkan tidak dapat dikirimi pengingat.', null, 400);
+        }
 
         $user = $bill->rental?->user;
         if (!$user) {

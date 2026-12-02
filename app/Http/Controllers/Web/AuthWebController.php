@@ -47,8 +47,11 @@ class AuthWebController extends Controller
             ], 401);
         }
 
+        $switchingUser = !Auth::check() || (string) Auth::id() !== (string) $user->id;
         Auth::login($user);
-        $request->session()->regenerate();
+        if ($switchingUser) {
+            $request->session()->regenerate();
+        }
 
         $initials = collect(explode(' ', trim((string) $user->name)))
             ->filter()
@@ -65,6 +68,7 @@ class AuthWebController extends Controller
             'phone_verified_at' => $user->phone_verified_at?->toIso8601String(),
             'is_whatsapp_verified' => $user->isWhatsappVerified(),
             'is_profile_complete' => $user->isWhatsappVerified(),
+            'avatar' => $user->avatar,
             'role' => $user->role instanceof Role ? $user->role->value : (string) $user->role,
             'initials' => $initials,
         ];
@@ -74,6 +78,7 @@ class AuthWebController extends Controller
         return response()->json([
             'success' => true,
             'user' => $userPayload,
+            'csrf_token' => csrf_token(),
         ]);
     }
 

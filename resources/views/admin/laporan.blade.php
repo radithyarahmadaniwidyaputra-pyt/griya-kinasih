@@ -11,15 +11,20 @@
         </div>
         <button type="button" class="btn-admin-outline" id="gk-al-export">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Export CSV
+            Export Laporan (CSV)
         </button>
     </div>
 
-    <div class="stat-cards" style="grid-template-columns:repeat(3,1fr)">
+    <div class="stat-cards">
         <div class="stat-card">
             <div class="stat-card-label">Pendapatan Bulan Ini</div>
             <div class="stat-card-value" id="gk-al-rev">Rp0</div>
-            <div class="stat-card-sub" id="gk-al-rev-sub">Transaksi berhasil bulan ini</div>
+            <div class="stat-card-sub" id="gk-al-rev-sub">Transaksi berhasil</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-card-label">Pertumbuhan Pendapatan</div>
+            <div class="stat-card-value" id="gk-al-growth">0%</div>
+            <div class="stat-card-sub" id="gk-al-growth-sub">Dibanding periode sebelumnya</div>
         </div>
         <div class="stat-card">
             <div class="stat-card-label">Pembayaran Berhasil</div>
@@ -85,10 +90,18 @@
         var curType = '';
 
         async function loadStats() {
-            var res = await GK.api('/reports/statistics');
+            var q = new URLSearchParams({ year: curYear });
+            if (curType) q.set('type', curType);
+            var res = await GK.api('/reports/statistics?' + q.toString());
             if (!res.ok || !res.data) return;
             var s = res.data;
             document.getElementById('gk-al-rev').textContent = GK.rupiah(s.this_month_revenue || 0);
+            var gPct = Number(s.revenue_growth_percent || 0);
+            var gEl = document.getElementById('gk-al-growth');
+            if (gEl) {
+                gEl.textContent = (gPct > 0 ? '+' : '') + gPct + '%';
+                gEl.style.color = gPct < 0 ? '#b42318' : (gPct > 0 ? '#1f653e' : '#182230');
+            }
             document.getElementById('gk-al-pay').textContent = s.successful_payments || 0;
             document.getElementById('gk-al-rate').textContent = (s.payment_success_rate || 0) + '% success rate';
             document.getElementById('gk-al-occ').textContent = (s.occupancy_rate || 0) + '%';
@@ -141,6 +154,7 @@
             b.addEventListener('click', function () {
                 selectDropdown('dropdown-lap-tipe', 'label-lap-tipe', b.textContent, function () {
                     curType = b.dataset.val || '';
+                    loadStats();
                     loadSummary();
                 });
             });
@@ -150,6 +164,7 @@
             b.addEventListener('click', function () {
                 selectDropdown('dropdown-lap-tahun', 'label-lap-tahun', b.textContent, function () {
                     curYear = b.dataset.val || curYear;
+                    loadStats();
                     loadSummary();
                 });
             });

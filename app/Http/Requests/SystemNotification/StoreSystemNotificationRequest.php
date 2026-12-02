@@ -21,7 +21,16 @@ class StoreSystemNotificationRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'message' => ['required', 'string'],
             'type' => ['sometimes', 'required', Rule::enum(NotificationType::class)],
-            'target_audience' => ['nullable', 'string', 'in:all,active_tenants,waiting_list,overdue_bills,single'],
+            'target_audience' => ['required_without_all:user_id,rental_id', 'nullable', 'string', 'in:all,active_tenants,waiting_list,overdue_bills,single'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'title.required' => 'Judul notifikasi wajib diisi.',
+            'message.required' => 'Isi pesan notifikasi wajib diisi.',
+            'target_audience.required_without_all' => 'Target penerima wajib dipilih.',
         ];
     }
 }
