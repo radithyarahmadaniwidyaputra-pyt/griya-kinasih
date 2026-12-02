@@ -15,6 +15,7 @@ use App\Http\Resources\Api\BillResource;
 use App\Models\ActivityLog;
 use App\Models\Bill;
 use App\Models\SystemNotification;
+use App\Services\WhatsAppService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -107,14 +108,23 @@ class BillController extends Controller
             'target_audience' => 'single',
         ]);
 
-        $user->notify(new GeneralNotification($title, $message));
+        $user->notify(new GeneralNotification($title, $message, 'notify_bill'));
 
+        $contactTarget = $user->phone_number ?: $user->name;
         ActivityLog::log(
             ActivityType::BILL,
             "Pengingat tagihan dikirim.",
-            "Admin mengirimkan pengingat pembayaran tagihan {$bill->id} ke penyewa {$user->name} ({$user->email})."
+            "Admin mengirimkan pengingat pembayaran tagihan {$bill->id} via WhatsApp ke penyewa {$user->name} ({$contactTarget})."
         );
 
-        return ApiResponse::success("Pengingat pembayaran tagihan {$bill->id} berhasil dikirimkan ke {$user->email}.");
+        if (!WhatsAppService::isNotificationEnabled('notify_bill')) {
+            return ApiResponse::success("Pengingat tagihan {$bill->id} dicatat di notifikasi sistem (notifikasi WhatsApp tagihan sedang nonaktif di Pengaturan).");
+        }
+
+        if (empty($user->phone_number)) {
+            return ApiResponse::success("Pengingat tagihan {$bill->id} dicatat di notifikasi sistem (penyewa belum memiliki nomor WhatsApp terdaftar).");
+        }
+
+        return ApiResponse::success("Pengingat pembayaran tagihan {$bill->id} berhasil dikirimkan via WhatsApp ke {$user->phone_number}.");
     }
 }

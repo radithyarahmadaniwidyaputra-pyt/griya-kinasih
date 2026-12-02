@@ -141,7 +141,8 @@ class RentalController extends Controller
 
         $request->user()->notify(new GeneralNotification(
             "Pemesanan Kamar Berhasil - Lanjut ke Pembayaran",
-            "Halo {$request->user()->name}, pemesanan kamar {$property->name} telah sukses dicatat! Tagihan pertama Anda telah dibuat. Silakan lunasi dalam waktu 1x24 jam untuk mengamankan pesanan Anda."
+            "Halo {$request->user()->name}, pemesanan kamar {$property->name} telah sukses dicatat! Tagihan pertama Anda telah dibuat. Silakan lunasi dalam waktu 1x24 jam untuk mengamankan pesanan Anda.",
+            'notify_payment'
         ));
 
         return ApiResponse::success(
@@ -221,7 +222,8 @@ class RentalController extends Controller
 
         $rental->user->notify(new GeneralNotification(
             "Tagihan Sewa Baru Diterbitkan",
-            "Halo {$rental->user->name}, tagihan sewa berikutnya untuk kamar {$rental->property->name} telah siap untuk dibayar. Batas pembayaran: " . $dueDate->translatedFormat('d M Y') . "."
+            "Halo {$rental->user->name}, tagihan sewa berikutnya untuk kamar {$rental->property->name} telah siap untuk dibayar. Batas pembayaran: " . $dueDate->translatedFormat('d M Y') . ".",
+            'notify_bill'
         ));
 
         return ApiResponse::success(
@@ -279,7 +281,8 @@ class RentalController extends Controller
 
         $rental->user->notify(new GeneralNotification(
             "Pemberitahuan Penghentian Sewaan",
-            "Halo {$rental->user->name}, mohon maaf penyewaan Anda untuk properti {$rental->property->name} telah dihentikan oleh pengelola. Alasan penghentian: \"{$reason}\". Silakan hubungi pengelola jika ada pertanyaan."
+            "Halo {$rental->user->name}, mohon maaf penyewaan Anda untuk properti {$rental->property->name} telah dihentikan oleh pengelola. Alasan penghentian: \"{$reason}\". Silakan hubungi pengelola jika ada pertanyaan.",
+            'notify_rental_expiry'
         ));
 
         return ApiResponse::success(
@@ -330,7 +333,8 @@ class RentalController extends Controller
 
             $nextInLine->user->notify(new GeneralNotification(
                 "Kabar Baik! Kamar Tersedia",
-                "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$rental->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . "."
+                "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$rental->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . ".",
+                'notify_waiting_list'
             ));
         }
 
@@ -342,7 +346,8 @@ class RentalController extends Controller
 
         $request->user()->notify(new GeneralNotification(
             "Pemesanan Kamar Dibatalkan",
-            "Halo {$request->user()->name}, pemesanan Anda untuk properti {$rental->property->name} telah berhasil dibatalkan. Anda dapat melakukan pemesanan ulang kapan saja."
+            "Halo {$request->user()->name}, pemesanan Anda untuk properti {$rental->property->name} telah berhasil dibatalkan. Anda dapat melakukan pemesanan ulang kapan saja.",
+            'notify_rental_expiry'
         ));
 
         return ApiResponse::success(

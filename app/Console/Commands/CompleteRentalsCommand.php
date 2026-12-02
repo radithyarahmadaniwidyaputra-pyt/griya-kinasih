@@ -46,7 +46,8 @@ class CompleteRentalsCommand extends Command
 
                 $rental->user->notify(new GeneralNotification(
                     "Masa Penyewaan Telah Berakhir",
-                    "Halo {$rental->user->name}, masa penyewaan Anda untuk kamar {$rental->property->name} telah selesai. Terima kasih telah menggunakan layanan kami. Silakan tinggalkan review di aplikasi!"
+                    "Halo {$rental->user->name}, masa penyewaan Anda untuk kamar {$rental->property->name} telah selesai. Terima kasih telah menggunakan layanan kami. Silakan tinggalkan review di aplikasi!",
+                    'notify_rental_expiry'
                 ));
 
                 // Cek antrean
@@ -71,7 +72,8 @@ class CompleteRentalsCommand extends Command
 
                     $nextInLine->user->notify(new GeneralNotification(
                         "Kabar Baik! Kamar Tersedia",
-                        "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$rental->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . "."
+                        "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$rental->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . ".",
+                        'notify_waiting_list'
                     ));
                 }
             }

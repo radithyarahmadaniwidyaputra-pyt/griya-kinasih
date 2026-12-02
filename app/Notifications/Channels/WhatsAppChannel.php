@@ -12,6 +12,11 @@ class WhatsAppChannel
      */
     public function send(object $notifiable, Notification $notification): void
     {
+        $settingKey = property_exists($notification, 'settingKey') ? $notification->settingKey : null;
+        if (!WhatsAppService::isNotificationEnabled($settingKey)) {
+            return;
+        }
+
         $phone = $notifiable->phone_number ?? null;
 
         if (!$phone) {
@@ -25,9 +30,9 @@ class WhatsAppChannel
         $waText = "📢 *{$title}*\n\n"
             . "Halo *{$name}*,\n\n"
             . "{$message}\n\n"
-            . "—\n"
+            . "---\n"
             . "_Pesan otomatis dari Sistem Griya Kinasih_";
 
-        WhatsAppService::sendMessage($phone, $waText);
+        WhatsAppService::sendMessage($phone, $waText, $settingKey);
     }
 }

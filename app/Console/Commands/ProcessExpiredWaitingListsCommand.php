@@ -42,7 +42,8 @@ class ProcessExpiredWaitingListsCommand extends Command
 
                 $wl->user->notify(new GeneralNotification(
                     "Tawaran Kamar Kedaluwarsa",
-                    "Halo {$wl->user->name}, batas waktu konfirmasi untuk tawaran kamar {$wl->property->name} telah habis. Status waiting list Anda telah dibatalkan."
+                    "Halo {$wl->user->name}, batas waktu konfirmasi untuk tawaran kamar {$wl->property->name} telah habis. Status waiting list Anda telah dibatalkan.",
+                    'notify_waiting_list'
                 ));
 
                 // Lanjut tawarkan ke antrean berikutnya
@@ -67,7 +68,8 @@ class ProcessExpiredWaitingListsCommand extends Command
 
                     $nextInLine->user->notify(new GeneralNotification(
                         "Kabar Baik! Kamar Tersedia",
-                        "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$wl->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . "."
+                        "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$wl->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . ".",
+                        'notify_waiting_list'
                     ));
                 }
             }

@@ -3,25 +3,23 @@
 namespace App\Helpers;
 
 use App\Notifications\Channels\WhatsAppChannel;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\MailMessage;
+use App\Services\WhatsAppService;
 use Illuminate\Notifications\Notification;
 
-class GeneralNotification extends Notification implements ShouldQueue
+class GeneralNotification extends Notification
 {
-    use Queueable;
-
     public string $title;
     public string $message;
+    public ?string $settingKey;
 
     /**
      * Create a new notification instance.
      */
-    public function __construct(string $title, string $message)
+    public function __construct(string $title, string $message, ?string $settingKey = null)
     {
         $this->title = $title;
         $this->message = $message;
+        $this->settingKey = $settingKey;
     }
 
     /**
@@ -31,19 +29,11 @@ class GeneralNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['mail', WhatsAppChannel::class];
-    }
+        if (!WhatsAppService::isNotificationEnabled($this->settingKey)) {
+            return [];
+        }
 
-    /**
-     * Get the mail representation of the notification.
-     */
-    public function toMail(object $notifiable): MailMessage
-    {
-        return (new MailMessage)
-            ->subject($this->title)
-            ->greeting('Halo ' . $notifiable->name . ',')
-            ->line($this->message)
-            ->line('Terima kasih telah menggunakan layanan Griya Kinasih!');
+        return [WhatsAppChannel::class];
     }
 
     /**
@@ -56,6 +46,7 @@ class GeneralNotification extends Notification implements ShouldQueue
         return [
             'title' => $this->title,
             'message' => $this->message,
+            'setting_key' => $this->settingKey,
         ];
     }
 }

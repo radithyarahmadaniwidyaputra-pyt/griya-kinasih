@@ -479,4 +479,43 @@ class WhatsAppVerificationTest extends TestCase
         // Only 1 failure reply + 1 success reply total (zero spam)
         $this->assertEquals(2, $sendTextCount);
     }
+
+    public function test_start_verification_saves_full_name_and_validates_empty_name(): void
+    {
+        $this->get('/verifikasi-whatsapp')
+            ->assertStatus(200)
+            ->assertSee('Verifikasi Nomor WhatsApp')
+            ->assertSee('Nama Lengkap')
+            ->assertSee('gk-wa-name');
+
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', [
+                'name' => '   ',
+                'phone_number' => '081234567890',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('data.name.0', 'Nama lengkap wajib diisi minimal 2 karakter.');
+
+        Setting::updateOrCreate(
+            ['key' => 'openwa_bot_number'],
+            ['value' => '6285133230617', 'group' => 'whatsapp', 'is_public' => false]
+        );
+
+        Http::fake([
+            '*/health' => Http::response(['connected' => true, 'session' => ['state' => 'READY', 'ready' => true]], 200),
+            '*/api/contacts/checkNumberStatus*' => Http::response(['success' => true, 'data' => ['id' => '6281234567890@c.us', 'numberExists' => true]], 200),
+        ]);
+
+        $res = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', [
+                'name' => '  Budi Santoso  ',
+                'phone_number' => '081234567890',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.user.name', 'Budi Santoso')
+            ->assertJsonPath('data.phone_number', '081234567890');
+
+        $this->assertEquals('Budi Santoso', $this->unverifiedUser->fresh()->name);
+        $this->assertSame($res->json('data.user.name'), 'Budi Santoso');
+    }
 }

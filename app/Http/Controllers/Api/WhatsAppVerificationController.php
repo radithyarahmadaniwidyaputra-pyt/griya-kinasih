@@ -21,6 +21,19 @@ class WhatsAppVerificationController extends Controller
 
     public function start(Request $request): JsonResponse
     {
+        $trimmedName = null;
+        if ($request->has('name')) {
+            $rawName = $request->input('name');
+            $trimmedName = is_string($rawName) ? trim($rawName) : '';
+            if (mb_strlen($trimmedName) < 2 || mb_strlen($trimmedName) > 255) {
+                return ApiResponse::error(
+                    'Nama lengkap wajib diisi minimal 2 karakter.',
+                    ['name' => ['Nama lengkap wajib diisi minimal 2 karakter.']],
+                    422
+                );
+            }
+        }
+
         $rawPhone = $request->input('phone_number');
         if (!is_string($rawPhone) || trim($rawPhone) === '') {
             return ApiResponse::error(
@@ -58,6 +71,9 @@ class WhatsAppVerificationController extends Controller
         }
 
         $user = $request->user();
+        if ($trimmedName !== null && $trimmedName !== $user->name) {
+            $user->update(['name' => $trimmedName]);
+        }
 
         // Batalkan sesi pending sebelumnya milik user agar satu user hanya memiliki 1 sesi aktif
         WhatsappVerification::where('user_id', $user->id)
@@ -77,6 +93,7 @@ class WhatsAppVerificationController extends Controller
         return ApiResponse::success(
             'Sesi verifikasi WhatsApp berhasil dibuat.',
             array_merge($this->formatVerificationPayload($verification), [
+                'user' => new UserResource($user->fresh()),
                 'openwa_status' => WhatsAppService::checkStatus(),
             ])
         );

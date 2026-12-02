@@ -403,7 +403,7 @@ class PaymentController extends Controller
                     'target_audience' => 'single',
                 ]);
 
-                $user->notify(new GeneralNotification("Pembayaran Berhasil Diterima", $msg));
+                $user->notify(new GeneralNotification("Pembayaran Berhasil Diterima", $msg, 'notify_payment'));
             }
         } elseif (in_array($status, [PaymentStatus::FAILED, PaymentStatus::EXPIRED, PaymentStatus::CANCELLED], true) && $bill && $rental) {
             if ($user && $property) {
@@ -419,7 +419,7 @@ class PaymentController extends Controller
                     'target_audience' => 'single',
                 ]);
 
-                $user->notify(new GeneralNotification("Pembayaran Tagihan Gagal/Kedaluwarsa", $msg));
+                $user->notify(new GeneralNotification("Pembayaran Tagihan Gagal/Kedaluwarsa", $msg, 'notify_payment'));
             }
 
             if ($rental->status === RentalStatus::PAYMENT) {
@@ -456,7 +456,7 @@ class PaymentController extends Controller
                             'type' => NotificationType::WAITING_LIST_UPDATE,
                             'target_audience' => 'single',
                         ]);
-                        $nextInLine->user->notify(new GeneralNotification("Kabar Baik! Kamar Tersedia", $offerMsg));
+                        $nextInLine->user->notify(new GeneralNotification("Kabar Baik! Kamar Tersedia", $offerMsg, 'notify_waiting_list'));
                     }
                 }
             }

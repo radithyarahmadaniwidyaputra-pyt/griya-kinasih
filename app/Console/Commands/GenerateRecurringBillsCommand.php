@@ -85,7 +85,8 @@ class GenerateRecurringBillsCommand extends Command
 
             $rental->user->notify(new GeneralNotification(
                 "Tagihan Sewa Periode Baru Telah Terbit",
-                "Halo {$rental->user->name}, tagihan sewa berikutnya untuk kamar {$rental->property->name} periode " . $nextStart->translatedFormat('d M Y') . " s/d " . $nextEnd->translatedFormat('d M Y') . " sebesar Rp" . number_format($newBill->amount, 0, ',', '.') . " telah diterbitkan. Silakan lakukan pembayaran sebelum " . $dueDate->translatedFormat('d M Y') . "."
+                "Halo {$rental->user->name}, tagihan sewa berikutnya untuk kamar {$rental->property->name} periode " . $nextStart->translatedFormat('d M Y') . " s/d " . $nextEnd->translatedFormat('d M Y') . " sebesar Rp" . number_format($newBill->amount, 0, ',', '.') . " telah diterbitkan. Silakan lakukan pembayaran sebelum " . $dueDate->translatedFormat('d M Y') . ".",
+                'notify_bill'
             ));
         }
 

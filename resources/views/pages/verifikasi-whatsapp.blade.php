@@ -9,15 +9,30 @@
             <p class="auth-subtitle" style="margin:0">Memeriksa status verifikasi WhatsApp...</p>
         </div>
 
-        {{-- Step 1: Input Nomor WhatsApp --}}
+        {{-- Step 1: Input Nama Lengkap & Nomor WhatsApp --}}
         <div id="gk-wa-step-input" style="display:none">
             <div class="auth-header">
                 <img src="{{ asset('assets/icons/wa-brand.svg') }}" alt="Ikon WhatsApp" width="32" height="32" class="auth-icon">
                 <h1 class="auth-title">Verifikasi Nomor WhatsApp</h1>
-                <p class="auth-subtitle">Lengkapi nomor WhatsApp Anda untuk melanjutkan penggunaan layanan Griya Kinasih.</p>
+                <p class="auth-subtitle">Lengkapi nama lengkap dan nomor WhatsApp Anda untuk melanjutkan penggunaan layanan Griya Kinasih.</p>
             </div>
 
             <form id="gk-wa-form" class="auth-form" novalidate data-turbo="false">
+                <div class="auth-field" id="gk-wa-name-field">
+                    <label for="gk-wa-name" class="auth-label">Nama Lengkap</label>
+                    <input
+                        type="text"
+                        id="gk-wa-name"
+                        name="name"
+                        class="auth-input"
+                        placeholder="Masukkan nama lengkap Anda"
+                        autocomplete="name"
+                        maxlength="255"
+                        aria-describedby="gk-wa-name-error"
+                    >
+                    <p id="gk-wa-name-error" class="auth-error" role="alert" style="display:none"></p>
+                </div>
+
                 <div class="auth-field">
                     <label for="gk-wa-phone" class="auth-label">Nomor WhatsApp</label>
                     <input
@@ -51,7 +66,7 @@
                 <p class="auth-subtitle">Silakan kirim pesan melalui WhatsApp untuk menyelesaikan proses verifikasi nomor telepon Anda.</p>
             </div>
 
-            <p class="auth-phone-summary">Nomor WhatsApp: <strong id="gk-wa-wait-phone">-</strong></p>
+            <p class="auth-phone-summary">Nama: <strong id="gk-wa-wait-name">-</strong><br>Nomor WhatsApp: <strong id="gk-wa-wait-phone">-</strong></p>
 
             <div class="auth-token-box">
                 <div>
@@ -86,7 +101,7 @@
                 <p class="auth-subtitle">Nomor WhatsApp Anda berhasil diverifikasi. Sekarang Anda dapat menggunakan layanan Griya Kinasih.</p>
             </div>
 
-            <p class="auth-phone-summary">Nomor WhatsApp: <strong id="gk-wa-ok-phone">-</strong></p>
+            <p class="auth-phone-summary">Nama: <strong id="gk-wa-ok-name">-</strong><br>Nomor WhatsApp: <strong id="gk-wa-ok-phone">-</strong></p>
 
             <div class="auth-actions">
                 <a id="gk-wa-home-link" href="{{ route('beranda') }}" class="auth-btn-primary">
@@ -174,11 +189,14 @@
             failed: document.getElementById('gk-wa-step-failed')
         };
 
+        var nameInput = document.getElementById('gk-wa-name');
+        var nameErrEl = document.getElementById('gk-wa-name-error');
         var phoneInput = document.getElementById('gk-wa-phone');
         var hintEl = document.getElementById('gk-wa-hint');
         var errEl = document.getElementById('gk-wa-error');
         var submitBtn = document.getElementById('gk-wa-submit');
 
+        var waitNameEl = document.getElementById('gk-wa-wait-name');
         var waitPhoneEl = document.getElementById('gk-wa-wait-phone');
         var tokenCodeEl = document.getElementById('gk-wa-token-code');
         var openWaLink = document.getElementById('gk-wa-open-link');
@@ -188,6 +206,7 @@
         var openwaNoteEl = document.getElementById('gk-wa-openwa-note');
         var waitChangeBtn = document.getElementById('gk-wa-wait-change-btn');
 
+        var okNameEl = document.getElementById('gk-wa-ok-name');
         var okPhoneEl = document.getElementById('gk-wa-ok-phone');
         var homeLink = document.getElementById('gk-wa-home-link');
         var successChangeBtn = document.getElementById('gk-wa-success-change-btn');
@@ -198,6 +217,7 @@
         var changeBtn = document.getElementById('gk-wa-change-btn');
 
         var currentVerification = null;
+        var lastName = '';
         var lastPhone = '';
         var isChecking = false;
         var sessionSeq = 0;
@@ -213,6 +233,21 @@
                     runCheck(true);
                 }, 8000);
             }
+        }
+
+        function setNameError(msg) {
+            if (!nameInput || !nameErrEl) return;
+            if (!msg) {
+                nameInput.classList.remove('is-error');
+                nameInput.removeAttribute('aria-invalid');
+                nameErrEl.style.display = 'none';
+                nameErrEl.textContent = '';
+                return;
+            }
+            nameInput.classList.add('is-error');
+            nameInput.setAttribute('aria-invalid', 'true');
+            nameErrEl.textContent = msg;
+            nameErrEl.style.display = 'block';
         }
 
         function setInputError(msg) {
@@ -233,7 +268,11 @@
 
         function renderWaiting(v, openwaStatus, statusMsg) {
             currentVerification = v;
+            if (v.user && v.user.name) {
+                lastName = v.user.name;
+            }
             lastPhone = v.phone_number || lastPhone;
+            if (waitNameEl) waitNameEl.textContent = lastName || '-';
             waitPhoneEl.textContent = v.phone_number || '-';
             tokenCodeEl.textContent = v.token || '-';
             openWaLink.href = v.wa_url || '#';
@@ -250,7 +289,9 @@
         }
 
         function renderSuccess(user, phoneDisplay) {
+            var displayName = (user && user.name) || lastName || '-';
             var displayPhone = (user && user.phone_number) || phoneDisplay || lastPhone || '-';
+            if (okNameEl) okNameEl.textContent = displayName;
             okPhoneEl.textContent = displayPhone;
             if (redirectTo && redirectTo.indexOf('/login') !== 0 && redirectTo.indexOf('/verifikasi-whatsapp') !== 0) {
                 homeLink.href = redirectTo;
@@ -268,7 +309,19 @@
             showPanel('failed');
         }
 
-        async function startVerification(phoneValue) {
+        async function startVerification(phoneValue, nameValue) {
+            var rawName = typeof nameValue === 'string'
+                ? nameValue
+                : (nameInput ? nameInput.value : lastName);
+            var cleanName = String(rawName || '').trim();
+            if (cleanName.length < 2) {
+                setNameError('Nama lengkap wajib diisi minimal 2 karakter.');
+                showPanel('input');
+                if (nameInput) nameInput.focus();
+                return;
+            }
+            setNameError('');
+
             var check = normalizeClientPhone(phoneValue);
             if (!check.ok) {
                 setInputError(check.message);
@@ -286,7 +339,7 @@
 
             var res = await GK.api('/whatsapp-verification/start', {
                 method: 'POST',
-                body: { phone_number: check.display }
+                body: { name: cleanName, phone_number: check.display }
             });
 
             submitBtn.disabled = false;
@@ -297,10 +350,20 @@
             }
 
             if (!res.ok || !res.data) {
-                var errMsg = GK.firstError(res);
-                setInputError(errMsg);
+                if (res.errors && res.errors.name && res.errors.name[0]) {
+                    setNameError(res.errors.name[0]);
+                } else {
+                    setInputError(GK.firstError(res));
+                }
                 showPanel('input');
                 return;
+            }
+
+            lastName = (res.data.user && res.data.user.name) || cleanName;
+            if (nameInput) nameInput.value = lastName;
+            if (res.data.user) {
+                await GK.setSession(GK.getToken(), res.data.user);
+                GK.hydrateNavbar();
             }
 
             renderWaiting(res.data, res.data.openwa_status, 'Belum ada pesan diterima.');
@@ -362,13 +425,19 @@
             }
         }
 
+        if (nameInput) {
+            nameInput.addEventListener('input', function () {
+                if (nameInput.classList.contains('is-error')) setNameError('');
+            });
+        }
+
         phoneInput.addEventListener('input', function () {
             if (phoneInput.classList.contains('is-error')) setInputError('');
         });
 
         document.getElementById('gk-wa-form').addEventListener('submit', function (e) {
             e.preventDefault();
-            startVerification(phoneInput.value);
+            startVerification(phoneInput.value, nameInput ? nameInput.value : lastName);
         });
 
         copyMsgBtn.addEventListener('click', async function () {
@@ -393,10 +462,13 @@
                 ? currentVerification.verification_id
                 : null;
             currentVerification = null;
+            if (waitNameEl) waitNameEl.textContent = '-';
             waitPhoneEl.textContent = '-';
             tokenCodeEl.textContent = '-';
             openWaLink.href = '#';
+            setNameError('');
             setInputError('');
+            if (nameInput) nameInput.value = lastName || '';
             phoneInput.value = lastPhone || '';
             showPanel('input');
             phoneInput.focus();
@@ -416,7 +488,7 @@
 
         retryBtn.addEventListener('click', function () {
             if (lastPhone) {
-                startVerification(lastPhone);
+                startVerification(lastPhone, lastName);
             } else {
                 goBackToInput();
             }
@@ -430,6 +502,8 @@
 
         var st = stRes.data;
         if (st.user) {
+            lastName = st.user.name || '';
+            if (nameInput) nameInput.value = lastName;
             await GK.setSession(GK.getToken(), st.user);
             GK.hydrateNavbar();
         }
@@ -452,6 +526,7 @@
         }
 
         lastPhone = (st.user && st.user.phone_number) || '';
+        if (nameInput) nameInput.value = lastName;
         phoneInput.value = lastPhone;
         showPanel('input');
     });

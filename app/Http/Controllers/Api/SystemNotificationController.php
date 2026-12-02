@@ -16,6 +16,7 @@ use App\Http\Resources\Api\SystemNotificationResource;
 use App\Models\ActivityLog;
 use App\Models\SystemNotification;
 use App\Models\User;
+use App\Services\WhatsAppService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -173,22 +174,32 @@ class SystemNotificationController extends Controller
         }
 
         $sentCount = 0;
+        $waEligibleCount = 0;
         foreach ($targets->unique('id') as $targetUser) {
             $targetUser->notify(new GeneralNotification(
                 $systemNotification->title,
                 $systemNotification->message
             ));
             $sentCount++;
+            if (!empty($targetUser->phone_number)) {
+                $waEligibleCount++;
+            }
         }
 
         ActivityLog::log(
             ActivityType::SYSTEM,
             "Notifikasi sistem dikirimkan.",
-            "Notifikasi '{$systemNotification->title}' berhasil dikirimkan ke {$sentCount} penerima via Email."
+            "Notifikasi '{$systemNotification->title}' diproses untuk {$sentCount} penerima via WhatsApp (OpenWA)."
         );
 
+        if (!WhatsAppService::isNotificationEnabled()) {
+            return ApiResponse::success(
+                "Notifikasi diproses untuk {$sentCount} pengguna (pengiriman WhatsApp sedang dinonaktifkan di Pengaturan OpenWA)."
+            );
+        }
+
         return ApiResponse::success(
-            "Notifikasi berhasil dikirimkan via Email ke {$sentCount} pengguna."
+            "Notifikasi berhasil dikirimkan via WhatsApp (OpenWA) ke {$waEligibleCount} dari {$sentCount} pengguna terdaftar."
         );
     }
 

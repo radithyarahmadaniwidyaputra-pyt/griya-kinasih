@@ -42,7 +42,8 @@ class ActivatePendingRentalsCommand extends Command
 
                 $rental->user->notify(new GeneralNotification(
                     "Penyewaan Kamar Anda Telah Aktif",
-                    "Halo {$rental->user->name}, masa penyewaan Anda untuk {$rental->property->name} telah dimulai hari ini. Semoga Anda nyaman berada di Griya Kinasih!"
+                    "Halo {$rental->user->name}, masa penyewaan Anda untuk {$rental->property->name} telah dimulai hari ini. Semoga Anda nyaman berada di Griya Kinasih!",
+                    'notify_rental_expiry'
                 ));
             }
         });

@@ -17,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use App\Enums\Role;
 use App\Helpers\GeneralNotification;
+use App\Services\WhatsAppService;
 use Carbon\Carbon;
 
 class WaitingListController extends Controller
@@ -82,6 +83,19 @@ class WaitingListController extends Controller
         ]);
 
         $waitingList->load('property');
+
+        $wlTitle = "Terdaftar di Waiting List: {$waitingList->property->name}";
+        $wlMsg = "Halo {$request->user()->name}, Anda berhasil masuk antrean waiting list untuk properti {$waitingList->property->name}. Kami akan menghubungi Anda via WhatsApp begitu unit tersedia.";
+
+        SystemNotification::create([
+            'user_id' => $request->user()->id,
+            'title' => $wlTitle,
+            'message' => $wlMsg,
+            'type' => NotificationType::WAITING_LIST_UPDATE,
+            'target_audience' => 'single',
+        ]);
+
+        $request->user()->notify(new GeneralNotification($wlTitle, $wlMsg, 'notify_waiting_list'));
 
         \App\Models\ActivityLog::log(
             \App\Enums\ActivityType::WAITING_LIST,
@@ -150,7 +164,8 @@ class WaitingListController extends Controller
 
                 $nextInLine->user->notify(new GeneralNotification(
                     "Kabar Baik! Kamar Tersedia",
-                    "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$waitingList->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . "."
+                    "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$waitingList->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . ".",
+                    'notify_waiting_list'
                 ));
             }
         }
@@ -222,7 +237,8 @@ class WaitingListController extends Controller
 
         $request->user()->notify(new GeneralNotification(
             "Konfirmasi Kamar Berhasil - Lanjut ke Pembayaran",
-            "Halo {$request->user()->name}, konfirmasi kamar {$property->name} telah sukses dicatat! Tagihan pertama Anda telah dibuat. Silakan lunasi dalam waktu 1x24 jam untuk mengamankan pesanan Anda."
+            "Halo {$request->user()->name}, konfirmasi kamar {$property->name} telah sukses dicatat! Tagihan pertama Anda telah dibuat. Silakan lunasi dalam waktu 1x24 jam untuk mengamankan pesanan Anda.",
+            'notify_payment'
         ));
 
         return ApiResponse::success(
@@ -250,15 +266,24 @@ class WaitingListController extends Controller
             'target_audience' => 'single',
         ]);
 
-        $waitingList->user->notify(new GeneralNotification($title, $message));
+        $waitingList->user->notify(new GeneralNotification($title, $message, 'notify_waiting_list'));
 
+        $contactTarget = $waitingList->user->phone_number ?: $waitingList->user->name;
         \App\Models\ActivityLog::log(
             \App\Enums\ActivityType::WAITING_LIST,
             "Pemberitahuan manual waiting list dikirim.",
-            "Admin mengirimkan pemberitahuan ke {$waitingList->user->name} ({$waitingList->user->email}) untuk antrean properti {$waitingList->property->name}."
+            "Admin mengirimkan pemberitahuan via WhatsApp ke {$waitingList->user->name} ({$contactTarget}) untuk antrean properti {$waitingList->property->name}."
         );
 
-        return ApiResponse::success("Pemberitahuan antrean berhasil dikirimkan ke {$waitingList->user->email}.");
+        if (!WhatsAppService::isNotificationEnabled('notify_waiting_list')) {
+            return ApiResponse::success("Pemberitahuan antrean dicatat di notifikasi sistem (notifikasi WhatsApp waiting list sedang nonaktif di Pengaturan).");
+        }
+
+        if (empty($waitingList->user->phone_number)) {
+            return ApiResponse::success("Pemberitahuan antrean dicatat di notifikasi sistem (pengguna belum memiliki nomor WhatsApp terdaftar).");
+        }
+
+        return ApiResponse::success("Pemberitahuan antrean berhasil dikirimkan via WhatsApp ke {$waitingList->user->phone_number}.");
     }
 
     public function notifyAll(Request $request): JsonResponse
@@ -296,7 +321,7 @@ class WaitingListController extends Controller
                     'target_audience' => 'single',
                 ]);
 
-                $wl->user->notify(new GeneralNotification($title, $message));
+                $wl->user->notify(new GeneralNotification($title, $message, 'notify_waiting_list'));
                 $count++;
             }
         }
@@ -304,9 +329,13 @@ class WaitingListController extends Controller
         \App\Models\ActivityLog::log(
             \App\Enums\ActivityType::WAITING_LIST,
             "Broadcast notifikasi waiting list dikirim.",
-            "Admin mengirimkan pemberitahuan massal ke {$count} pendaftar waiting list."
+            "Admin mengirimkan pemberitahuan massal via WhatsApp ke {$count} pendaftar waiting list."
         );
 
-        return ApiResponse::success("Pemberitahuan berhasil dikirimkan ke {$count} pendaftar antrean.");
+        if (!WhatsAppService::isNotificationEnabled('notify_waiting_list')) {
+            return ApiResponse::success("Pemberitahuan dicatat untuk {$count} pendaftar antrean (notifikasi WhatsApp waiting list sedang nonaktif di Pengaturan).");
+        }
+
+        return ApiResponse::success("Pemberitahuan berhasil dikirimkan via WhatsApp ke {$count} pendaftar antrean.");
     }
 }

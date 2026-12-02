@@ -461,13 +461,54 @@ class WhatsAppService
     }
 
     /**
-     * Mengirimkan pesan teks melalui REST API OpenWA.
+     * Periksa apakah pengiriman notifikasi WhatsApp aktif secara global dan untuk toggle kategori tertentu.
      */
-    public static function sendMessage(?string $phone, string $message): array
+    public static function isNotificationEnabled(?string $settingKey = null): bool
     {
         $enabled = Setting::get('openwa_enabled', config('services.openwa.enabled', 'true'));
         if (filter_var($enabled, FILTER_VALIDATE_BOOLEAN) === false) {
-            return ['success' => false, 'error' => 'Integrasi WhatsApp dinonaktifkan di pengaturan sistem.'];
+            return false;
+        }
+
+        if ($settingKey !== null && $settingKey !== '') {
+            $toggle = Setting::get($settingKey, 'true');
+            if (filter_var($toggle, FILTER_VALIDATE_BOOLEAN) === false) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Ambil status seluruh toggle notifikasi WhatsApp (OpenWA) dari tabel settings.
+     *
+     * @return array<string, bool>
+     */
+    public static function getNotificationToggles(): array
+    {
+        $openwaEnabled = Setting::get('openwa_enabled', config('services.openwa.enabled', 'true'));
+
+        return [
+            'openwa_enabled' => filter_var($openwaEnabled, FILTER_VALIDATE_BOOLEAN),
+            'notify_payment' => filter_var(Setting::get('notify_payment', 'true'), FILTER_VALIDATE_BOOLEAN),
+            'notify_bill' => filter_var(Setting::get('notify_bill', 'true'), FILTER_VALIDATE_BOOLEAN),
+            'notify_rental_expiry' => filter_var(Setting::get('notify_rental_expiry', 'true'), FILTER_VALIDATE_BOOLEAN),
+            'notify_waiting_list' => filter_var(Setting::get('notify_waiting_list', 'true'), FILTER_VALIDATE_BOOLEAN),
+        ];
+    }
+
+    /**
+     * Mengirimkan pesan teks melalui REST API OpenWA.
+     */
+    public static function sendMessage(?string $phone, string $message, ?string $settingKey = null): array
+    {
+        if (!self::isNotificationEnabled($settingKey)) {
+            $err = $settingKey
+                ? "Notifikasi WhatsApp ({$settingKey}) dinonaktifkan di pengaturan sistem."
+                : 'Integrasi WhatsApp dinonaktifkan di pengaturan sistem.';
+
+            return ['success' => false, 'skipped' => true, 'error' => $err];
         }
 
         $chatId = self::formatChatId($phone);
@@ -478,24 +519,51 @@ class WhatsAppService
         try {
             [$client, $baseUrl] = self::openwaClient(5);
 
-            // Coba endpoint OpenWA v5 /api/messages/sendText terlebih dahulu
-            $response = $client->post("{$baseUrl}/api/messages/sendText", [
-                'to' => $chatId,
-                'content' => $message,
-            ]);
-
-            if ($response->status() === 404) {
-                $response = $client->post("{$baseUrl}/sendText", [
-                    'to' => $chatId,
+            $postText = function (string $targetChatId) use ($client, $baseUrl, $message) {
+                $response = $client->post("{$baseUrl}/api/messages/sendText", [
+                    'to' => $targetChatId,
                     'content' => $message,
-                    'args' => [
-                        'to' => $chatId,
-                        'content' => $message,
-                    ],
                 ]);
-            }
 
+                if ($response->status() === 404) {
+                    $response = $client->post("{$baseUrl}/sendText", [
+                        'to' => $targetChatId,
+                        'content' => $message,
+                        'args' => [
+                            'to' => $targetChatId,
+                            'content' => $message,
+                        ],
+                    ]);
+                }
+
+                return $response;
+            };
+
+            $hasErrorBody = function ($response, $body): bool {
+                if (!$response->successful()) {
+                    return true;
+                }
+                if (isset($body['error'])) {
+                    return true;
+                }
+                if (isset($body['data']) && is_string($body['data']) && str_starts_with($body['data'], 'ERROR:')) {
+                    return true;
+                }
+
+                return false;
+            };
+
+            $response = $postText($chatId);
             $body = $response->json();
+
+            if ($hasErrorBody($response, $body) && !str_ends_with($chatId, '@lid')) {
+                $resolvedLid = self::resolveLidForChatId($chatId);
+                if ($resolvedLid !== null) {
+                    $chatId = $resolvedLid;
+                    $response = $postText($chatId);
+                    $body = $response->json();
+                }
+            }
 
             // Jika OpenWA mengembalikan error di body atau string ERROR: di data
             if (isset($body['error'])) {

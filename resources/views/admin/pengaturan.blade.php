@@ -66,22 +66,22 @@
             {{-- Pengaturan Notifikasi --}}
             <div class="settings-panel">
                 <div class="settings-panel-title">Pengaturan Notifikasi Sistem</div>
-                <div class="settings-panel-sub">Atur toggle pengiriman notifikasi Email &amp; WhatsApp otomatis.</div>
+                <div class="settings-panel-sub">Atur toggle pengiriman notifikasi otomatis via bot WhatsApp (OpenWA).</div>
                 <div style="margin-top:16px">
                     <div class="toggle-item">
-                        <div class="toggle-info"><div class="toggle-label">Notifikasi Pembayaran</div><div class="toggle-desc">Saat pembayaran berhasil, gagal, atau kedaluwarsa.</div></div>
+                        <div class="toggle-info"><div class="toggle-label">Notifikasi Pembayaran</div><div class="toggle-desc">Kirim pesan WhatsApp saat booking menunggu bayar, pembayaran berhasil, gagal, atau kedaluwarsa.</div></div>
                         <div class="toggle-switch" data-notify-key="notify_payment"></div>
                     </div>
                     <div class="toggle-item">
-                        <div class="toggle-info"><div class="toggle-label">Notifikasi Tagihan</div><div class="toggle-desc">Pengingat sebelum tagihan jatuh tempo.</div></div>
+                        <div class="toggle-info"><div class="toggle-label">Notifikasi Tagihan</div><div class="toggle-desc">Kirim pengingat dan tagihan periode baru melalui WhatsApp.</div></div>
                         <div class="toggle-switch" data-notify-key="notify_bill"></div>
                     </div>
                     <div class="toggle-item">
-                        <div class="toggle-info"><div class="toggle-label">Notifikasi Masa Sewa Berakhir</div><div class="toggle-desc">Beritahu saat masa sewa mendekati akhir.</div></div>
+                        <div class="toggle-info"><div class="toggle-label">Notifikasi Masa Sewa Berakhir</div><div class="toggle-desc">Beritahu penyewa via WhatsApp saat masa sewa mulai aktif, berakhir, atau dihentikan.</div></div>
                         <div class="toggle-switch" data-notify-key="notify_rental_expiry"></div>
                     </div>
                     <div class="toggle-item" style="border-bottom:none">
-                        <div class="toggle-info"><div class="toggle-label">Notifikasi Waiting List</div><div class="toggle-desc">Beritahu pengguna saat unit tersedia.</div></div>
+                        <div class="toggle-info"><div class="toggle-label">Notifikasi Waiting List</div><div class="toggle-desc">Beritahu pengguna via WhatsApp saat terdaftar antrean atau unit tersedia.</div></div>
                         <div class="toggle-switch" data-notify-key="notify_waiting_list"></div>
                     </div>
                 </div>
@@ -254,9 +254,15 @@
                     var botInput = document.getElementById('setting-openwa-bot-number');
                     if (botInput && !botInput.value.trim()) botInput.value = r.data.details.bot_number;
                 }
-                stEl.textContent = r.data.connected
-                    ? ('Terhubung ke Open WA (READY)' + botNum + '.')
-                    : ('Server reachable: ' + (r.data.server_reachable ? 'Ya' : 'Tidak') + ' | Status: ' + (r.data.status || r.data.error || 'Terputus'));
+                var t = r.data.notification_toggles || {};
+                var toggleKeys = ['notify_payment', 'notify_bill', 'notify_rental_expiry', 'notify_waiting_list'];
+                var activeCount = toggleKeys.filter(function (k) { return t[k] !== false; }).length;
+                var toggleInfo = t.openwa_enabled === false
+                    ? ' · Pengiriman OpenWA dinonaktifkan'
+                    : (' · ' + activeCount + '/4 toggle notifikasi aktif');
+                stEl.textContent = (r.data.connected
+                    ? ('Terhubung ke Open WA (READY)' + botNum)
+                    : ('Server reachable: ' + (r.data.server_reachable ? 'Ya' : 'Tidak') + ' | Status: ' + (r.data.status || r.data.error || 'Terputus'))) + toggleInfo + '.';
             } else {
                 stEl.textContent = GK.firstError(r);
             }

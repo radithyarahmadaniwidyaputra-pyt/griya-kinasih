@@ -139,6 +139,7 @@ class SettingController extends Controller
     public function checkWhatsAppStatus(): JsonResponse
     {
         $status = \App\Services\WhatsAppService::checkStatus();
+        $status['notification_toggles'] = \App\Services\WhatsAppService::getNotificationToggles();
 
         return ApiResponse::success('Status koneksi Open WA berhasil diperiksa.', $status);
     }
