@@ -127,9 +127,8 @@
                     var u = g.image_url || GK.storageUrl(g.image_path);
                     var labelText = g.caption ? (g.title + ' - ' + g.caption) : (g.title || 'Galeri Griya Kinasih');
                     var isBig = i === 0 && shown.length >= 3;
-                    return '<div class="gallery-item' + (isBig ? ' gallery-big' : '') + '" title="' + GK.esc(labelText) + '">' +
-                        (u ? '<img class="gallery-img" src="' + GK.esc(u) + '" alt="' + GK.esc(g.title || 'Galeri Griya Kinasih') + '" loading="lazy">' : '') +
-                        (g.title ? '<div class="gallery-caption"><div class="gallery-caption-title">' + GK.esc(g.title) + '</div>' + (g.caption ? '<div class="gallery-caption-desc">' + GK.esc(g.caption) + '</div>' : '') + '</div>' : '') +
+                    return '<div class="gallery-item' + (isBig ? ' gallery-big' : '') + '">' +
+                        (u ? '<img class="gallery-img" src="' + GK.esc(u) + '" alt="' + GK.esc(labelText) + '" loading="lazy">' : '') +
                     '</div>';
                 }).join('');
             }
