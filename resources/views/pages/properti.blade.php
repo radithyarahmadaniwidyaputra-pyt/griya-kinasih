@@ -1,6 +1,10 @@
 @extends('layouts.app')
 @section('title', 'Properti - Griya Kinasih')
 
+@push('styles')
+<meta name="turbo-cache-control" content="no-cache">
+@endpush
+
 @section('page-header')
     <h1>Pilih Properti yang Sesuai</h1>
     <p>Jelajahi kos dan ruko Griya Kinasih.</p>

@@ -65,29 +65,38 @@ class PageController extends Controller
         return view('pages.sewaan');
     }
 
+    private function noCacheView(string $view, array $data = [])
+    {
+        return response()->view($view, $data)->withHeaders([
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
     public function booking(string $slug)
     {
-        return view('pages.booking', ['propertyId' => $slug, 'slug' => $slug]);
+        return $this->noCacheView('pages.booking', ['propertyId' => $slug, 'slug' => $slug]);
     }
 
     public function konfirmasi(string $slug)
     {
-        return view('pages.konfirmasi', ['propertyId' => $slug, 'slug' => $slug]);
+        return $this->noCacheView('pages.konfirmasi', ['propertyId' => $slug, 'slug' => $slug]);
     }
 
     public function pembayaran(string $slug)
     {
-        return view('pages.pembayaran', ['rentalId' => $slug, 'slug' => $slug]);
+        return $this->noCacheView('pages.pembayaran', ['rentalId' => $slug, 'slug' => $slug]);
     }
 
     public function pembayaranBerhasil(string $slug)
     {
-        return view('pages.pembayaran-berhasil', ['rentalId' => $slug, 'slug' => $slug]);
+        return $this->noCacheView('pages.pembayaran-berhasil', ['rentalId' => $slug, 'slug' => $slug]);
     }
 
     public function pembayaranGagal(string $slug)
     {
-        return view('pages.pembayaran-gagal', ['rentalId' => $slug, 'slug' => $slug]);
+        return $this->noCacheView('pages.pembayaran-gagal', ['rentalId' => $slug, 'slug' => $slug]);
     }
 
     public function detailBooking(string $id)
@@ -97,7 +106,7 @@ class PageController extends Controller
 
     public function detailPembayaran(?string $id = null)
     {
-        return view('pages.detail-pembayaran', ['paymentId' => $id]);
+        return $this->noCacheView('pages.detail-pembayaran', ['paymentId' => $id]);
     }
 
     public function notifikasi()
@@ -112,17 +121,17 @@ class PageController extends Controller
 
     public function tagihanBayar(string $id)
     {
-        return view('pages.tagihan-pembayaran', ['id' => $id]);
+        return $this->noCacheView('pages.tagihan-pembayaran', ['id' => $id]);
     }
 
     public function tagihanBerhasil(string $id)
     {
-        return view('pages.tagihan-berhasil', ['id' => $id]);
+        return $this->noCacheView('pages.tagihan-berhasil', ['id' => $id]);
     }
 
     public function tagihanGagal(string $id)
     {
-        return view('pages.tagihan-gagal', ['id' => $id]);
+        return $this->noCacheView('pages.tagihan-gagal', ['id' => $id]);
     }
 
     public function waitingList()

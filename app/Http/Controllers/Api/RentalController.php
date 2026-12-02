@@ -77,7 +77,18 @@ class RentalController extends Controller
                 return ['error' => ApiResponse::error('Properti ini sedang dalam pemeriksaan/perbaikan.', null, 400)];
             }
 
-            if ($property->occupied_unit >= $property->unit) {
+            $actualOccupied = Rental::where('property_id', $property->id)
+                ->whereIn('status', [RentalStatus::PAYMENT, RentalStatus::PENDING, RentalStatus::ACTIVE])
+                ->count();
+            $effectiveOccupied = max((int) $property->occupied_unit, $actualOccupied);
+
+            if ($property->status === PropertyStatus::FULL || $effectiveOccupied >= (int) $property->unit) {
+                if ((int) $property->occupied_unit !== $effectiveOccupied || $property->status !== PropertyStatus::FULL) {
+                    $property->update([
+                        'occupied_unit' => min((int) $property->unit, $effectiveOccupied),
+                        'status' => PropertyStatus::FULL,
+                    ]);
+                }
                 return ['error' => ApiResponse::error('Properti ini sudah penuh / tidak tersedia.', null, 400)];
             }
 
@@ -108,11 +119,14 @@ class RentalController extends Controller
                 'status' => BillStatus::PENDING,
             ]);
 
-            $property->increment('occupied_unit');
+            $newOccupied = min((int) $property->unit, $effectiveOccupied + 1);
+            $property->update([
+                'occupied_unit' => $newOccupied,
+                'status' => ($newOccupied >= (int) $property->unit)
+                    ? PropertyStatus::FULL
+                    : PropertyStatus::AVAILABLE,
+            ]);
             $property->refresh();
-            if ($property->occupied_unit >= $property->unit && $property->status !== PropertyStatus::MAINTENANCE) {
-                $property->update(['status' => PropertyStatus::FULL]);
-            }
 
             SystemNotification::create([
                 'user_id' => $request->user()->id,

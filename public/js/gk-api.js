@@ -265,9 +265,21 @@
                     var syncRes = await api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
                     if (typeof opts.onError === 'function') await opts.onError(syncRes, result);
                 },
-                onClose: function () {
+                onClose: async function () {
+                    var syncRes = await api('/payments/' + encodeURIComponent(payment.id) + '/sync', { method: 'POST' });
+                    if (syncRes && syncRes.ok && syncRes.data) {
+                        var st = syncRes.data.status;
+                        if (st === 'berhasil' && typeof opts.onSuccess === 'function') {
+                            await opts.onSuccess(syncRes);
+                            return;
+                        }
+                        if ((st === 'gagal' || st === 'kedaluwarsa' || st === 'batal') && typeof opts.onError === 'function') {
+                            await opts.onError(syncRes);
+                            return;
+                        }
+                    }
                     if (typeof opts.onClose === 'function') {
-                        opts.onClose();
+                        await opts.onClose(syncRes);
                     } else {
                         toast('Popup Midtrans ditutup. Anda dapat melanjutkan pembayaran kapan saja.', 'info');
                     }

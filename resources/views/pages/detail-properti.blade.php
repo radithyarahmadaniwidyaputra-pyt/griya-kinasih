@@ -1,6 +1,10 @@
 @extends('layouts.app')
 @section('title', 'Detail Properti - Griya Kinasih')
 
+@push('styles')
+<meta name="turbo-cache-control" content="no-cache">
+@endpush
+
 @section('page-header')
     <div class="breadcrumb">
         <a href="{{ route('properti') }}">Properti</a><span>/</span><span>Detail</span>

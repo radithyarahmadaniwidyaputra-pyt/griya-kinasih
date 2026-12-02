@@ -236,14 +236,14 @@ class FullIntegrationFlowTest extends TestCase
         ]);
         $wlDup->assertStatus(400);
 
-        // Rental active allows review once, blocks duplicate
+        // Rental completed allows review once, blocks duplicate
         Rental::create([
             'user_id' => $this->tenant->id,
             'property_id' => $prop->id,
-            'start_date' => Carbon::today()->subDays(5),
-            'end_date' => Carbon::today()->addDays(25),
+            'start_date' => Carbon::today()->subDays(35),
+            'end_date' => Carbon::today()->subDays(5),
             'duration_count' => 1,
-            'status' => RentalStatus::ACTIVE,
+            'status' => RentalStatus::COMPLETED,
         ]);
 
         $rev1 = $this->actingAs($this->tenant, 'sanctum')->postJson('/api/property-reviews', [

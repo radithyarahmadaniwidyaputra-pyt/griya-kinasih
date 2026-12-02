@@ -1,6 +1,10 @@
 @extends('layouts.app')
 @section('title', 'Konfirmasi Booking - Griya Kinasih')
 
+@push('styles')
+<meta name="turbo-cache-control" content="no-cache">
+@endpush
+
 @section('page-header')
     <div class="breadcrumb">
         <a href="{{ route('properti') }}">Properti</a><span>/</span>
@@ -62,7 +66,7 @@
 @push('scripts')
 <script>
 (function () {
-    GK.onPage('#gk-page-konfirmasi', function (page) {
+    GK.onPage('#gk-page-konfirmasi', async function (page) {
         var propId = page.dataset.propertyId;
         if (!GK.getToken()) {
             window.location.href = '/login';
@@ -70,8 +74,21 @@
         }
         var draft = GK.getDraft();
         if (!draft || draft.property_id !== propId || !draft.property) {
-            window.location.href = '/booking/' + encodeURIComponent(propId);
+            window.location.replace('/booking/' + encodeURIComponent(propId));
             return;
+        }
+
+        var livePropRes = await GK.api('/properties/' + encodeURIComponent(propId), { clearOn401: false });
+        if (livePropRes.ok && livePropRes.data) {
+            var liveProp = livePropRes.data;
+            var liveAvail = liveProp.available_units !== undefined ? Number(liveProp.available_units) : Math.max(0, Number(liveProp.unit || 0) - Number(liveProp.occupied_unit || 0));
+            if (liveProp.status !== 'tersedia' || liveAvail <= 0) {
+                window.sessionStorage.removeItem('gk_booking_draft');
+                GK.toast('Properti ini sudah penuh atau tidak lagi tersedia.', 'error');
+                window.location.replace('/properti/' + encodeURIComponent(liveProp.id));
+                return;
+            }
+            draft.property = liveProp;
         }
 
         var p = draft.property;
@@ -160,7 +177,7 @@
             }
             window.sessionStorage.removeItem('gk_booking_draft');
             GK.toast('Booking berhasil dibuat!', 'success');
-            window.location.href = '/booking/' + encodeURIComponent(res.data.id) + '/pembayaran';
+            window.location.replace('/booking/' + encodeURIComponent(res.data.id) + '/pembayaran');
         });
     });
 })();

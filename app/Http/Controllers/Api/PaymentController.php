@@ -18,12 +18,14 @@ use App\Http\Resources\Api\PaymentResource;
 use App\Models\ActivityLog;
 use App\Models\Bill;
 use App\Models\Payment;
+use App\Models\Rental;
 use App\Models\Setting;
 use App\Models\SystemNotification;
 use App\Models\WaitingList;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -110,47 +112,123 @@ class PaymentController extends Controller
             return ApiResponse::error('Pembayaran gateway sedang dinonaktifkan oleh pengelola.', null, 400);
         }
 
-        $bill = Bill::with(['rental.user', 'rental.property'])->findOrFail($request->bill_id);
+        $bill = Bill::with(['rental.user', 'rental.property', 'payments'])->findOrFail($request->bill_id);
 
         if ($request->user()->role !== Role::ADMIN && $bill->rental->user_id !== $request->user()->id) {
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
         if ($bill->status === BillStatus::PAID) {
-            return ApiResponse::error('Tagihan ini sudah dibayar.', null, 400);
+            return ApiResponse::error('Tagihan ini sudah lunas dan order pembayaran telah ditutup.', null, 409);
         }
 
         if ($bill->status === BillStatus::CANCELLED) {
             return ApiResponse::error('Tagihan ini sudah dibatalkan dan tidak dapat dibayar.', null, 400);
         }
 
+        if (in_array($bill->rental->status, [RentalStatus::CANCELLED, RentalStatus::TERMINATED, RentalStatus::COMPLETED], true)) {
+            return ApiResponse::error('Sewaan ini sudah tidak aktif sehingga pembayaran tidak dapat diproses.', null, 400);
+        }
+
         $preference = $request->input('payment_preference');
         $serverKey = config('services.midtrans.server_key');
+        $isLocalSim = empty($serverKey) && app()->environment(['local', 'testing']);
 
-        $payment = Payment::create([
-            'bill_id' => $bill->id,
-            'amount' => $bill->amount,
-            'status' => PaymentStatus::PENDING,
-            'payment_type' => $preference ?: null,
-        ]);
+        if (empty($serverKey) && !$isLocalSim) {
+            return ApiResponse::error('Konfigurasi MIDTRANS_SERVER_KEY belum tersedia.', null, 500);
+        }
 
-        // Mode Simulasi Sandbox Lokal (ketika MIDTRANS_SERVER_KEY belum diisi di .env pada APP_ENV=local/testing)
-        if (empty($serverKey) && app()->environment(['local', 'testing'])) {
-            $payment->update([
-                'midtrans_status' => 'local_simulation',
-                'payment_type' => $preference ?: 'qris',
+        // Sinkronkan terlebih dahulu semua pembayaran pending di Midtrans agar tidak terjadi pembayaran ganda
+        if (!empty($serverKey)) {
+            $pendingList = $bill->payments
+                ->where('status', PaymentStatus::PENDING)
+                ->filter(fn (Payment $p) => $p->midtrans_status !== 'local_simulation' && !empty($p->snap_token))
+                ->sortByDesc('created_at');
+
+            foreach ($pendingList as $pendingPay) {
+                $this->syncPaymentWithMidtrans($pendingPay);
+            }
+
+            $bill->refresh();
+            $bill->load(['rental.user', 'rental.property', 'payments']);
+
+            if ($bill->status === BillStatus::PAID) {
+                return ApiResponse::error('Tagihan ini sudah lunas dan order pembayaran telah ditutup.', null, 409);
+            }
+
+            if ($bill->status === BillStatus::CANCELLED || in_array($bill->rental->status, [RentalStatus::CANCELLED, RentalStatus::TERMINATED, RentalStatus::COMPLETED], true)) {
+                return ApiResponse::error('Order pembayaran untuk tagihan ini sudah ditutup atau dibatalkan.', null, 400);
+            }
+        }
+
+        // Kunci atomic pada baris tagihan untuk mencegah pembuatan 2 order sekaligus (double-click / back button)
+        $lockOutcome = DB::transaction(function () use ($bill, $preference, $isLocalSim) {
+            $lockedBill = Bill::lockForUpdate()->with(['rental', 'payments'])->findOrFail($bill->id);
+
+            if ($lockedBill->status === BillStatus::PAID) {
+                return ['error' => ApiResponse::error('Tagihan ini sudah lunas dan order pembayaran telah ditutup.', null, 409)];
+            }
+
+            if ($lockedBill->status === BillStatus::CANCELLED || in_array($lockedBill->rental->status, [RentalStatus::CANCELLED, RentalStatus::TERMINATED, RentalStatus::COMPLETED], true)) {
+                return ['error' => ApiResponse::error('Tagihan ini sudah dibatalkan atau sewaan tidak aktif.', null, 400)];
+            }
+
+            $freshCutoff = Carbon::now()->subHours(23);
+            $reusable = $lockedBill->payments
+                ->where('status', PaymentStatus::PENDING)
+                ->sortByDesc('created_at')
+                ->first(function (Payment $p) use ($isLocalSim, $freshCutoff) {
+                    if ($p->created_at && $p->created_at->lt($freshCutoff)) {
+                        return false;
+                    }
+                    return $isLocalSim
+                        ? $p->midtrans_status === 'local_simulation'
+                        : ($p->midtrans_status !== 'local_simulation' && !empty($p->snap_token));
+                });
+
+            if ($reusable) {
+                return ['reused' => $reusable];
+            }
+
+            $payment = Payment::create([
+                'bill_id' => $lockedBill->id,
+                'amount' => $lockedBill->amount,
+                'status' => PaymentStatus::PENDING,
+                'payment_type' => $preference ?: null,
             ]);
 
+            if ($isLocalSim) {
+                $payment->update([
+                    'midtrans_status' => 'local_simulation',
+                    'payment_type' => $preference ?: 'midtrans',
+                ]);
+            }
+
+            return ['created' => $payment];
+        });
+
+        if (isset($lockOutcome['error'])) {
+            return $lockOutcome['error'];
+        }
+
+        if (isset($lockOutcome['reused'])) {
+            return ApiResponse::success(
+                'Melanjutkan transaksi pembayaran yang sedang aktif.',
+                new PaymentResource($lockOutcome['reused']->fresh(['bill.rental.user', 'bill.rental.property'])),
+                200
+            );
+        }
+
+        /** @var Payment $payment */
+        $payment = $lockOutcome['created'];
+
+        // Mode Simulasi Sandbox Lokal (ketika MIDTRANS_SERVER_KEY belum diisi di .env pada APP_ENV=local/testing)
+        if ($isLocalSim) {
             return ApiResponse::success(
                 'Transaksi simulasi Midtrans Sandbox lokal siap diproses.',
                 new PaymentResource($payment->fresh(['bill.rental.user', 'bill.rental.property'])),
                 201
             );
-        }
-
-        if (empty($serverKey)) {
-            $payment->update(['status' => PaymentStatus::FAILED]);
-            return ApiResponse::error('Konfigurasi MIDTRANS_SERVER_KEY belum tersedia.', null, 500);
         }
 
         // Konfigurasi Midtrans Snap
@@ -234,6 +312,37 @@ class PaymentController extends Controller
         );
     }
 
+    private function syncPaymentWithMidtrans(Payment $payment): Payment
+    {
+        $serverKey = config('services.midtrans.server_key');
+        if (empty($serverKey) || $payment->midtrans_status === 'local_simulation') {
+            return $payment;
+        }
+
+        \Midtrans\Config::$serverKey = $serverKey;
+        \Midtrans\Config::$isProduction = (bool) config('services.midtrans.is_production', false);
+
+        try {
+            $tx = (object) \Midtrans\Transaction::status($payment->id);
+            $status = $this->mapMidtransStatus(
+                $tx->transaction_status ?? 'pending',
+                $tx->payment_type ?? $payment->payment_type,
+                $tx->fraud_status ?? null
+            );
+
+            $this->applyPaymentStatus($payment, $status, [
+                'midtrans_status' => $tx->transaction_status ?? null,
+                'payment_type' => $tx->payment_type ?? $payment->payment_type,
+                'transaction_time' => $tx->transaction_time ?? Carbon::now(),
+                'transaction_id' => $tx->transaction_id ?? $payment->transaction_id,
+            ]);
+        } catch (\Exception $e) {
+            Log::warning('Midtrans sync notice for ' . $payment->id . ': ' . $e->getMessage());
+        }
+
+        return $payment->fresh(['bill.rental.user', 'bill.rental.property']);
+    }
+
     public function sync(Request $request, Payment $payment): JsonResponse
     {
         $payment->load(['bill.rental.user', 'bill.rental.property']);
@@ -242,33 +351,11 @@ class PaymentController extends Controller
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
-        $serverKey = config('services.midtrans.server_key');
-        if (!empty($serverKey) && $payment->midtrans_status !== 'local_simulation') {
-            \Midtrans\Config::$serverKey = $serverKey;
-            \Midtrans\Config::$isProduction = (bool) config('services.midtrans.is_production', false);
-
-            try {
-                $tx = (object) \Midtrans\Transaction::status($payment->id);
-                $status = $this->mapMidtransStatus(
-                    $tx->transaction_status ?? 'pending',
-                    $tx->payment_type ?? $payment->payment_type,
-                    $tx->fraud_status ?? null
-                );
-
-                $this->applyPaymentStatus($payment, $status, [
-                    'midtrans_status' => $tx->transaction_status ?? null,
-                    'payment_type' => $tx->payment_type ?? $payment->payment_type,
-                    'transaction_time' => $tx->transaction_time ?? Carbon::now(),
-                    'transaction_id' => $tx->transaction_id ?? $payment->transaction_id,
-                ]);
-            } catch (\Exception $e) {
-                Log::warning('Midtrans sync notice for ' . $payment->id . ': ' . $e->getMessage());
-            }
-        }
+        $payment = $this->syncPaymentWithMidtrans($payment);
 
         return ApiResponse::success(
             'Status pembayaran berhasil disinkronkan.',
-            new PaymentResource($payment->fresh(['bill.rental.user', 'bill.rental.property']))
+            new PaymentResource($payment)
         );
     }
 
@@ -282,6 +369,10 @@ class PaymentController extends Controller
 
         if ($request->user()->role !== Role::ADMIN && $payment->bill->rental->user_id !== $request->user()->id) {
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
+        }
+
+        if ($payment->status === PaymentStatus::SUCCESS || $payment->bill?->status === BillStatus::PAID) {
+            return ApiResponse::error('Tagihan ini sudah lunas dan order pembayaran telah ditutup.', null, 409);
         }
 
         $validated = $request->validate([
@@ -298,7 +389,7 @@ class PaymentController extends Controller
 
         $this->applyPaymentStatus($payment, $status, [
             'midtrans_status' => $midtransStatus,
-            'payment_type' => $validated['payment_type'] ?? ($payment->payment_type ?: 'qris'),
+            'payment_type' => $validated['payment_type'] ?? ($payment->payment_type ?: 'midtrans'),
             'transaction_time' => Carbon::now(),
             'transaction_id' => $payment->transaction_id ?: ('SIM-' . strtoupper(Str::random(10))),
         ]);
@@ -398,12 +489,35 @@ class PaymentController extends Controller
         if ($status === PaymentStatus::SUCCESS && $bill && $rental) {
             $bill->update(['status' => BillStatus::PAID]);
 
+            // Tutup seluruh percobaan pembayaran pending lain pada tagihan yang sama agar tidak bisa dibayar ulang
+            Payment::where('bill_id', $bill->id)
+                ->where('id', '!=', $payment->id)
+                ->where('status', PaymentStatus::PENDING)
+                ->update([
+                    'status' => PaymentStatus::CANCELLED,
+                    'midtrans_status' => 'superseded',
+                ]);
+
             if ($rental->status === RentalStatus::PAYMENT) {
                 if (Carbon::parse($rental->start_date)->isToday() || Carbon::parse($rental->start_date)->isPast()) {
                     $rental->update(['status' => RentalStatus::ACTIVE]);
                 } else {
                     $rental->update(['status' => RentalStatus::PENDING]);
                 }
+            }
+
+            // Pastikan ketersediaan properti langsung tersinkron dan terkunci penuh jika seluruh unit terisi
+            if ($property) {
+                $occupyingCount = Rental::where('property_id', $property->id)
+                    ->whereIn('status', [RentalStatus::PAYMENT, RentalStatus::PENDING, RentalStatus::ACTIVE])
+                    ->count();
+                $syncedOccupied = min((int) $property->unit, max((int) $property->occupied_unit, $occupyingCount));
+                $propUpdates = ['occupied_unit' => $syncedOccupied];
+                if ($syncedOccupied >= (int) $property->unit && $property->status !== PropertyStatus::MAINTENANCE) {
+                    $propUpdates['status'] = PropertyStatus::FULL;
+                }
+                $property->update($propUpdates);
+                $property->refresh();
             }
 
             if ($user && $property) {
@@ -516,7 +630,21 @@ class PaymentController extends Controller
         ];
 
         if ($data['isPdf']) {
+            $fontDir = storage_path('fonts');
+            if (!is_dir($fontDir)) {
+                @mkdir($fontDir, 0755, true);
+            }
+
             $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.payment_invoice', $data)
+                ->setOption([
+                    'fontDir' => $fontDir,
+                    'fontCache' => $fontDir,
+                    'chroot' => realpath(base_path()),
+                    'dpi' => 96,
+                    'isHtml5ParserEnabled' => true,
+                    'isFontSubsettingEnabled' => true,
+                    'defaultFont' => 'Poppins',
+                ])
                 ->setPaper('a4', 'portrait');
             return $pdf->download("Invoice-{$payment->id}.pdf");
         }

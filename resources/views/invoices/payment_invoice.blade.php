@@ -99,6 +99,11 @@
     $logoSrc = ($isPdf && is_file($logoPath))
         ? 'data:image/jpeg;base64,' . base64_encode(file_get_contents($logoPath))
         : asset('assets/logo-invoice.jpg');
+
+    $poppinsRegular = str_replace('\\', '/', public_path('fonts/poppins/Poppins-Regular.ttf'));
+    $poppinsSemiBold = str_replace('\\', '/', public_path('fonts/poppins/Poppins-SemiBold.ttf'));
+    $poppinsBold = str_replace('\\', '/', public_path('fonts/poppins/Poppins-Bold.ttf'));
+    $hasLocalPoppins = $isPdf && is_file($poppinsRegular) && is_file($poppinsSemiBold) && is_file($poppinsBold);
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -115,9 +120,30 @@
         <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
     @endunless
     <style>
+        @if($hasLocalPoppins)
+        @font-face {
+            font-family: 'Poppins';
+            font-style: normal;
+            font-weight: 400;
+            src: url('{{ $poppinsRegular }}') format('truetype');
+        }
+        @font-face {
+            font-family: 'Poppins';
+            font-style: normal;
+            font-weight: 600;
+            src: url('{{ $poppinsSemiBold }}') format('truetype');
+        }
+        @font-face {
+            font-family: 'Poppins';
+            font-style: normal;
+            font-weight: 700;
+            src: url('{{ $poppinsBold }}') format('truetype');
+        }
+        @endif
+
         @page {
             size: A4 portrait;
-            margin: 0;
+            margin: {{ $isPdf ? '12.7mm' : '0' }};
         }
 
         *, *::before, *::after {
@@ -133,7 +159,7 @@
             -webkit-font-smoothing: antialiased;
         @if($isPdf)
             background-color: #ffffff;
-            font-family: 'Helvetica', 'DejaVu Sans', Arial, sans-serif;
+            font-family: {{ $hasLocalPoppins ? "'Poppins', 'DejaVu Sans', sans-serif" : "'DejaVu Sans', Helvetica, Arial, sans-serif" }};
         @else
             background-color: #fafafa;
             font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
@@ -232,7 +258,7 @@
             max-width: 100%;
             min-height: {{ $isPdf ? 'auto' : '1123px' }};
             margin: 0 auto;
-            padding: 48px;
+            padding: {{ $isPdf ? '0' : '48px' }};
             background-color: #ffffff;
             box-shadow: {{ $isPdf ? 'none' : '0 4px 18px rgba(0, 0, 0, 0.08)' }};
         }
@@ -250,7 +276,7 @@
         }
 
         .logo-cell {
-            width: 80px;
+            width: {{ $isPdf ? '12%' : '80px' }};
             vertical-align: middle;
         }
 
@@ -263,6 +289,7 @@
         }
 
         .brand-cell {
+            width: {{ $isPdf ? '88%' : 'auto' }};
             vertical-align: middle;
         }
 
@@ -288,7 +315,7 @@
         }
 
         .kv-label {
-            width: 185px;
+            width: {{ $isPdf ? '28%' : '185px' }};
             padding: 0 12px 12px 0;
             vertical-align: top;
             font-size: 12px;
@@ -297,6 +324,7 @@
         }
 
         .kv-value {
+            width: {{ $isPdf ? '72%' : 'auto' }};
             padding: 0 0 12px 0;
             vertical-align: top;
             font-size: 13px;
@@ -311,13 +339,13 @@
         }
 
         .party-col-left {
-            width: 50%;
+            width: 48%;
             padding-right: 12px;
             vertical-align: top;
         }
 
         .party-col-right {
-            width: 50%;
+            width: 48%;
             padding-left: 12px;
             vertical-align: top;
         }
@@ -381,8 +409,12 @@
             text-align: left;
         }
 
+        .line-items-header th.col-desc {
+            width: 74%;
+        }
+
         .line-items-header th.col-amount {
-            width: 170px;
+            width: {{ $isPdf ? '26%' : '170px' }};
             text-align: right;
         }
 
@@ -651,7 +683,7 @@
                 <table class="doc-table">
                     <thead>
                         <tr class="line-items-header">
-                            <th>Keterangan</th>
+                            <th class="col-desc">Keterangan</th>
                             <th class="col-amount">Jumlah</th>
                         </tr>
                     </thead>

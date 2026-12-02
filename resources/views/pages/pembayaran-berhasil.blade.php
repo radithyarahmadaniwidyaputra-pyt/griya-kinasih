@@ -62,6 +62,11 @@
         var rentalId = page.dataset.rentalId;
         if (!GK.getToken()) { window.location.href = '/login'; return; }
 
+        var qsPay = new URLSearchParams(window.location.search).get('payment_id');
+        if (qsPay) {
+            await GK.api('/payments/' + encodeURIComponent(qsPay) + '/sync', { method: 'POST', clearOn401: false });
+        }
+
         var res = await GK.api('/rentals/' + encodeURIComponent(rentalId));
         if (!res.ok || !res.data) return;
         var r = res.data;
@@ -70,8 +75,9 @@
         var isKos = p.type === 'kos';
         var meta = GK.rentalStatusMeta(r.status);
         var paidBill = (r.bills || []).find(function (b) { return b.status === 'lunas'; }) || (r.bills || [])[0];
-        var paidPayment = paidBill && paidBill.payments ? paidBill.payments[0] : null;
-        var qsPay = new URLSearchParams(window.location.search).get('payment_id');
+        var paidPayment = (paidBill && paidBill.payments)
+            ? (paidBill.payments.find(function (py) { return py.status === 'berhasil'; }) || paidBill.payments[0])
+            : null;
         var invPayId = qsPay || (paidPayment ? paidPayment.id : null);
 
         document.getElementById('gk-pok-badge').textContent = meta.label;

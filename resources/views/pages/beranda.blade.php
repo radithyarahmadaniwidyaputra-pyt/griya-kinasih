@@ -118,13 +118,18 @@
         if (galWrap) {
             var gals = (galRes.ok && galRes.data && galRes.data.data) ? galRes.data.data : [];
             if (!gals.length) {
+                galWrap.removeAttribute('data-count');
                 galWrap.innerHTML = '<div style="grid-column:1/-1;background:#fff;border:1px solid #eceef2;border-radius:12px;padding:36px 24px;text-align:center;color:#667085;font-size:14px">Belum ada foto galeri yang dipublikasikan.</div>';
             } else {
-                galWrap.innerHTML = gals.slice(0, 5).map(function (g, i) {
+                var shown = gals.slice(0, 5);
+                galWrap.setAttribute('data-count', String(shown.length));
+                galWrap.innerHTML = shown.map(function (g, i) {
                     var u = g.image_url || GK.storageUrl(g.image_path);
-                    var labelText = g.caption ? (g.title + ' - ' + g.caption) : (g.title || '');
-                    return '<div class="gallery-item' + (i === 0 ? ' gallery-big' : '') + '" style="background-image:url(\'' + GK.esc(u) + '\');background-size:cover;background-position:center;position:relative" title="' + GK.esc(labelText || 'Galeri Griya Kinasih') + '">' +
-                        (g.title ? '<div style="position:absolute;left:10px;right:10px;bottom:10px;background:rgba(24,34,48,0.72);color:#fff;font-size:11px;padding:6px 9px;border-radius:6px"><div style="font-weight:600">' + GK.esc(g.title) + '</div>' + (g.caption ? '<div style="opacity:.9;font-size:10px;margin-top:2px">' + GK.esc(g.caption) + '</div>' : '') + '</div>' : '') +
+                    var labelText = g.caption ? (g.title + ' - ' + g.caption) : (g.title || 'Galeri Griya Kinasih');
+                    var isBig = i === 0 && shown.length >= 3;
+                    return '<div class="gallery-item' + (isBig ? ' gallery-big' : '') + '" title="' + GK.esc(labelText) + '">' +
+                        (u ? '<img class="gallery-img" src="' + GK.esc(u) + '" alt="' + GK.esc(g.title || 'Galeri Griya Kinasih') + '" loading="lazy">' : '') +
+                        (g.title ? '<div class="gallery-caption"><div class="gallery-caption-title">' + GK.esc(g.title) + '</div>' + (g.caption ? '<div class="gallery-caption-desc">' + GK.esc(g.caption) + '</div>' : '') + '</div>' : '') +
                     '</div>';
                 }).join('');
             }

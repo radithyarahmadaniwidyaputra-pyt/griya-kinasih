@@ -4,7 +4,6 @@ namespace App\Http\Resources\Api;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 class GalleryResource extends JsonResource
 {
@@ -15,7 +14,7 @@ class GalleryResource extends JsonResource
             'title' => $this->title,
             'caption' => $this->caption,
             'image_path' => $this->image_path,
-            'image_url' => $this->image_path ? Storage::disk('public')->url($this->image_path) : null,
+            'image_url' => $this->image_path ? asset('storage/' . ltrim($this->image_path, '/')) : null,
             'order' => $this->order,
             'is_active' => $this->is_active,
             'created_at' => $this->created_at,

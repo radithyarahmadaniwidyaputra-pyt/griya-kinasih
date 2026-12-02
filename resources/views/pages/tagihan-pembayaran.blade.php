@@ -1,6 +1,10 @@
 @extends('layouts.app')
 @section('title', 'Pembayaran Tagihan - Griya Kinasih')
 
+@push('styles')
+<meta name="turbo-cache-control" content="no-cache">
+@endpush
+
 @section('page-header')
     <div class="breadcrumb">
         <a href="{{ route('profil') }}">Profil</a><span>/</span>
@@ -39,32 +43,19 @@
                     <div style="font-size:16px;font-weight:600;color:#182230">Metode Pembayaran (Midtrans)</div>
                     <span id="gk-tp-gw-badge" class="badge" style="background:#f3fbf6;color:#1f653e">Memuat...</span>
                 </div>
-                <div style="font-size:13px;color:#475467;margin-top:10px">Pilih preferensi metode pembayaran lalu klik Bayar Sekarang.</div>
-                <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px" id="gk-tp-methods" role="radiogroup" aria-label="Pilih metode pembayaran">
-                    <div class="payment-method selected" data-pref="qris">
-                        <span style="display:flex;color:#1f653e"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/></svg></span>
-                        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#182230">QRIS</div><div style="font-size:11px;color:#475467;margin-top:4px">Scan QR melalui aplikasi pembayaran Anda.</div></div>
-                        <span class="payment-radio"></span>
-                    </div>
-                    <div class="payment-method" data-pref="bank_transfer">
+                <div style="font-size:13px;color:#475467;margin-top:10px">Pembayaran diproses aman melalui Midtrans. Anda dapat memilih metode langsung di jendela Midtrans setelah klik Bayar Sekarang.</div>
+                <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px" id="gk-tp-methods" role="radiogroup" aria-label="Metode pembayaran Midtrans">
+                    <div class="payment-method selected" data-pref="">
                         <span style="display:flex;color:#1f653e"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span>
-                        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#182230">Virtual Account</div><div style="font-size:11px;color:#475467;margin-top:4px">Transfer melalui virtual account bank.</div></div>
-                        <span class="payment-radio"></span>
-                    </div>
-                    <div class="payment-method" data-pref="ewallet">
-                        <span style="display:flex;color:#1f653e"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span>
-                        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#182230">E-Wallet</div><div style="font-size:11px;color:#475467;margin-top:4px">GoPay, OVO, Dana, ShopeePay.</div></div>
-                        <span class="payment-radio"></span>
-                    </div>
-                    <div class="payment-method" data-pref="">
-                        <span style="display:flex;color:#1f653e"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span>
-                        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#182230">Semua Metode Midtrans</div><div style="font-size:11px;color:#475467;margin-top:4px">Pilih Virtual Account, QRIS, E-Wallet, atau Kartu Kredit di Midtrans.</div></div>
+                        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#182230">Semua Metode Midtrans</div><div style="font-size:11px;color:#475467;margin-top:4px">Virtual Account, QRIS, E-Wallet, Kartu Kredit, dan kanal pembayaran Midtrans lainnya.</div></div>
                         <span class="payment-radio"></span>
                     </div>
                 </div>
 
-                <div style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap">
-                    <button type="button" id="gk-tp-pay-btn" class="btn-primary btn-lg" style="flex:1 1 200px;justify-content:center">Bayar Sekarang</button>
+                <div id="gk-tp-closed-notice" style="display:none;margin-top:16px;padding:14px 16px;border-radius:10px;background:#e8f8f0;border:1px solid #a7f3d0;color:#1f653e;font-size:13px;line-height:20px;font-weight:500"></div>
+
+                <div id="gk-tp-actions" style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap">
+                    <button type="button" id="gk-tp-pay-btn" class="btn-primary btn-lg" style="flex:1 1 200px;justify-content:center" disabled>Memeriksa status pembayaran...</button>
                     <a href="{{ route('detail-tagihan', $id) }}" class="btn-outline btn-lg" style="text-decoration:none;flex:1 1 140px;justify-content:center;display:inline-flex;align-items:center">Kembali</a>
                 </div>
 
@@ -118,20 +109,64 @@
             return;
         }
         var b = bRes.data;
+        var payBtn = document.getElementById('gk-tp-pay-btn');
+        var actionsWrap = document.getElementById('gk-tp-actions');
+        var closedNotice = document.getElementById('gk-tp-closed-notice');
+        var isBillClosed = false;
+
+        function lockClosedBill(message, redirectUrl) {
+            isBillClosed = true;
+            if (payBtn) {
+                payBtn.disabled = true;
+                payBtn.textContent = 'Tagihan Sudah Ditutup';
+            }
+            if (actionsWrap) actionsWrap.style.display = 'none';
+            var simBox = document.getElementById('gk-tp-sim-box');
+            if (simBox) simBox.style.display = 'none';
+            if (closedNotice) {
+                closedNotice.textContent = message;
+                closedNotice.style.display = 'block';
+            }
+            if (redirectUrl) {
+                window.location.replace(redirectUrl);
+            }
+        }
+
         if (b.status === 'lunas') {
-            window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil';
+            var settledPay = (b.payments || []).find(function (py) { return py.status === 'berhasil'; });
+            lockClosedBill(
+                'Tagihan ini sudah lunas dan order pembayaran telah ditutup. Mengalihkan...',
+                '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil' + (settledPay ? ('?payment_id=' + encodeURIComponent(settledPay.id)) : '')
+            );
+            return;
+        }
+        if (b.status === 'batal') {
+            GK.toast('Tagihan ini sudah dibatalkan.', 'info');
+            lockClosedBill('Tagihan ini sudah dibatalkan.', '/sewaan');
             return;
         }
 
-        var existingPendingPay = (b.payments || []).find(function (py) {
+        var pendingPays = (b.payments || []).filter(function (py) {
             return py.status === 'menunggu' && py.snap_token && !py.is_simulated;
         });
-        if (existingPendingPay) {
-            var preSync = await GK.api('/payments/' + encodeURIComponent(existingPendingPay.id) + '/sync', { method: 'POST' });
+        for (var pi = 0; pi < pendingPays.length; pi++) {
+            var preSync = await GK.api('/payments/' + encodeURIComponent(pendingPays[pi].id) + '/sync', { method: 'POST' });
             if (preSync.ok && preSync.data && preSync.data.status === 'berhasil') {
-                window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(preSync.data.id);
+                lockClosedBill(
+                    'Tagihan ini telah dikonfirmasi lunas dan order ditutup. Mengalihkan...',
+                    '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(preSync.data.id)
+                );
                 return;
             }
+        }
+
+        if (!window._gkTpPageshowBound) {
+            window._gkTpPageshowBound = true;
+            window.addEventListener('pageshow', function (ev) {
+                if (ev.persisted && document.getElementById('gk-page-tagihan-bayar')) {
+                    window.location.reload();
+                }
+            });
         }
 
         var r = b.rental || {};
@@ -145,12 +180,13 @@
         document.getElementById('gk-tp-prop').textContent = p.name || '-';
         document.getElementById('gk-tp-total').textContent = GK.rupiah(b.amount);
 
-        var payPref = 'qris';
+        var payPref = '';
         GK.bindPaymentMethods(document.getElementById('gk-tp-methods'), function (pref) {
             payPref = pref;
         });
 
-        var payBtn = document.getElementById('gk-tp-pay-btn');
+        payBtn.disabled = false;
+        payBtn.textContent = 'Bayar Sekarang';
         var activePaymentId = null;
         var paySettings = (setRes.ok && setRes.data && setRes.data.dictionary) ? setRes.data.dictionary : {};
 
@@ -170,6 +206,7 @@
         }
 
         payBtn.addEventListener('click', async function () {
+            if (isBillClosed) return;
             payBtn.disabled = true;
             payBtn.textContent = 'Membuat Transaksi...';
             var payBody = payPref
@@ -179,6 +216,16 @@
                 method: 'POST',
                 body: payBody
             });
+
+            if (pRes.status === 409) {
+                GK.toast(GK.firstError(pRes), 'info');
+                lockClosedBill(
+                    'Tagihan ini sudah lunas dan order pembayaran telah ditutup.',
+                    '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil'
+                );
+                return;
+            }
+
             payBtn.disabled = false;
             payBtn.textContent = 'Bayar Sekarang';
 
@@ -188,6 +235,14 @@
             }
             var payment = pRes.data;
             activePaymentId = payment.id;
+
+            if (payment.status === 'berhasil' || (payment.bill && payment.bill.status === 'lunas')) {
+                lockClosedBill(
+                    'Pembayaran sudah berhasil dan order telah ditutup.',
+                    '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(payment.id)
+                );
+                return;
+            }
 
             if (payment.is_simulated || !payment.snap_token) {
                 document.getElementById('gk-tp-sim-box').style.display = 'block';
@@ -199,33 +254,47 @@
                 clientKey: paySettings.midtrans_client_key,
                 snapUrl: paySettings.midtrans_snap_url,
                 onSuccess: function () {
-                    window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(payment.id);
+                    lockClosedBill(
+                        'Pembayaran berhasil diterima dan order telah ditutup.',
+                        '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(payment.id)
+                    );
                 },
                 onPending: function () {
                     GK.toast('Pembayaran sedang menunggu penyelesaian.', 'info');
-                    window.location.href = '/detail-pembayaran/' + encodeURIComponent(payment.id);
+                    window.location.replace('/detail-pembayaran/' + encodeURIComponent(payment.id));
                 },
                 onError: function () {
-                    window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/gagal?payment_id=' + encodeURIComponent(payment.id);
+                    window.location.replace('/tagihan/' + encodeURIComponent(b.id) + '/bayar/gagal?payment_id=' + encodeURIComponent(payment.id));
                 }
             });
         });
 
         document.querySelectorAll('.gk-tp-sim-btn').forEach(function (sb) {
             sb.addEventListener('click', async function () {
-                if (!activePaymentId) return;
+                if (isBillClosed || !activePaymentId) return;
                 var outcome = this.dataset.outcome;
                 this.disabled = true;
                 var sRes = await GK.api('/payments/' + encodeURIComponent(activePaymentId) + '/simulate', {
                     method: 'POST',
-                    body: { outcome: outcome, payment_type: payPref }
+                    body: { outcome: outcome, payment_type: payPref || 'midtrans' }
                 });
                 this.disabled = false;
+                if (sRes.status === 409) {
+                    GK.toast(GK.firstError(sRes), 'info');
+                    lockClosedBill(
+                        'Tagihan ini sudah lunas dan order pembayaran telah ditutup.',
+                        '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(activePaymentId)
+                    );
+                    return;
+                }
                 if (!sRes.ok) { GK.toast(GK.firstError(sRes), 'error'); return; }
                 if (outcome === 'success') {
-                    window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(activePaymentId);
+                    lockClosedBill(
+                        'Pembayaran berhasil diterima dan order telah ditutup.',
+                        '/tagihan/' + encodeURIComponent(b.id) + '/bayar/berhasil?payment_id=' + encodeURIComponent(activePaymentId)
+                    );
                 } else {
-                    window.location.href = '/tagihan/' + encodeURIComponent(b.id) + '/bayar/gagal?payment_id=' + encodeURIComponent(activePaymentId);
+                    window.location.replace('/tagihan/' + encodeURIComponent(b.id) + '/bayar/gagal?payment_id=' + encodeURIComponent(activePaymentId));
                 }
             });
         });

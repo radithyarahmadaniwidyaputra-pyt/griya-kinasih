@@ -42,6 +42,10 @@
 (function () {
     GK.onPage('#gk-page-tb-ok', async function (page) {
         if (!GK.getToken()) { window.location.href = '/login'; return; }
+        var qsPay = new URLSearchParams(window.location.search).get('payment_id');
+        if (qsPay) {
+            await GK.api('/payments/' + encodeURIComponent(qsPay) + '/sync', { method: 'POST', clearOn401: false });
+        }
         var res = await GK.api('/bills/' + encodeURIComponent(page.dataset.billId));
         if (!res.ok || !res.data) return;
         var b = res.data;
@@ -50,7 +54,6 @@
         document.getElementById('gk-tbo-period').textContent = GK.shortDate(b.period_start) + ' - ' + GK.shortDate(b.period_end);
         document.getElementById('gk-tbo-amount').textContent = GK.rupiah(b.amount);
 
-        var qsPay = new URLSearchParams(window.location.search).get('payment_id');
         var paid = (b.payments || []).find(function (py) { return py.status === 'berhasil'; });
         var invId = qsPay || (paid ? paid.id : null);
         if (invId) {

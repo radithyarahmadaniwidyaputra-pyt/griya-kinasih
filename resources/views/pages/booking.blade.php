@@ -1,6 +1,10 @@
 @extends('layouts.app')
 @section('title', 'Booking - Griya Kinasih')
 
+@push('styles')
+<meta name="turbo-cache-control" content="no-cache">
+@endpush
+
 @section('page-header')
     <div class="breadcrumb">
         <a href="{{ route('properti') }}">Properti</a><span>/</span>
@@ -142,6 +146,22 @@
 
         var p = propRes.data;
         var u = profRes.data;
+
+        var availUnits = p.available_units !== undefined ? Number(p.available_units) : Math.max(0, Number(p.unit || 0) - Number(p.occupied_unit || 0));
+        if (p.status !== 'tersedia' || availUnits <= 0) {
+            GK.toast('Properti ini sudah penuh atau belum tersedia untuk dibooking.', 'error');
+            window.location.replace('/properti/' + encodeURIComponent(p.id));
+            return;
+        }
+
+        if (!window._gkBkPageshowBound) {
+            window._gkBkPageshowBound = true;
+            window.addEventListener('pageshow', function (ev) {
+                if (ev.persisted && document.getElementById('gk-page-booking')) {
+                    window.location.reload();
+                }
+            });
+        }
 
         if (u.role !== 'admin' && !u.is_whatsapp_verified) {
             GK.toast('Silakan verifikasi nomor WhatsApp terlebih dahulu sebelum melakukan booking.', 'info');

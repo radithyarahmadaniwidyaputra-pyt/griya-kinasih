@@ -1,6 +1,10 @@
 @extends('layouts.app')
 @section('title', !empty($paymentId) ? 'Detail Pembayaran - Griya Kinasih' : 'Riwayat Pembayaran - Griya Kinasih')
 
+@push('styles')
+<meta name="turbo-cache-control" content="no-cache">
+@endpush
+
 @section('page-header')
     <div class="breadcrumb">
         <a href="{{ route('profil') }}">Profil</a><span>/</span>
@@ -175,7 +179,8 @@
 
             var midtransBox = document.getElementById('gk-dpay-midtrans-actions');
             if (midtransBox) {
-                midtransBox.style.display = (p.status === 'menunggu' && !p.is_simulated && (p.snap_token || p.redirect_url))
+                var billAlreadyClosed = p.bill && (p.bill.status === 'lunas' || p.bill.status === 'batal');
+                midtransBox.style.display = (p.status === 'menunggu' && !billAlreadyClosed && !p.is_simulated && (p.snap_token || p.redirect_url))
                     ? 'block'
                     : 'none';
             }

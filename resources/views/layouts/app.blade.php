@@ -10,12 +10,12 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('assets/apple-touch-icon.png') }}?v=2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preload" href="{{ asset('css/app.css') }}?v=2" as="style">
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v=2">
+    <link rel="preload" href="{{ asset('css/app.css') }}?v=3" as="style">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v=3">
     <script>
         window.__GK_SESSION_USER__ = @json(session('user'));
     </script>
-    <script src="{{ asset('js/gk-api.js') }}?v=2"></script>
+    <script src="{{ asset('js/gk-api.js') }}?v=3"></script>
     <script type="module">import"https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.4/dist/turbo.es2017-esm.min.js";</script>
     <style>
         .turbo-progress-bar {
