@@ -198,8 +198,9 @@
             });
             if (name === 'waiting') {
                 pollTimer = setInterval(function () {
+                    if (document.hidden) return;
                     runCheck(true);
-                }, 5000);
+                }, 8000);
             }
         }
 

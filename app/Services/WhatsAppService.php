@@ -98,13 +98,15 @@ class WhatsAppService
 
     /**
      * Buat HTTP client standar ke server OpenWA dengan header API Key.
+     * Menormalkan localhost ke 127.0.0.1 agar Windows tidak tertahan 2 detik oleh resolusi IPv6 ::1.
      */
-    private static function openwaClient(int $timeout = 4): array
+    private static function openwaClient(int $timeout = 3): array
     {
         $baseUrl = rtrim((string) Setting::get('openwa_url', config('services.openwa.url', 'http://localhost:8080')), '/');
+        $baseUrl = preg_replace('#^(https?://)localhost(?=[:/]|$)#i', '${1}127.0.0.1', $baseUrl) ?? $baseUrl;
         $apiKey = Setting::get('openwa_api_key', config('services.openwa.key'));
 
-        $client = Http::timeout($timeout)->acceptJson();
+        $client = Http::connectTimeout(1)->timeout($timeout)->acceptJson();
         if (!empty($apiKey)) {
             $client = $client->withHeaders([
                 'X-API-Key' => $apiKey,
@@ -249,19 +251,14 @@ class WhatsAppService
         }
 
         try {
-            [$client, $baseUrl] = self::openwaClient(3);
-
-            $candidateChatIds = [$chatId];
-            $resolvedLid = self::resolveLidForChatId($chatId);
-            if ($resolvedLid !== null && $resolvedLid !== $chatId) {
-                $candidateChatIds[] = $resolvedLid;
-            }
+            [$client, $baseUrl] = self::openwaClient(2);
 
             $rawList = [];
             $reachable = false;
             $lastError = null;
+            $triedTargets = [];
 
-            foreach ($candidateChatIds as $targetChatId) {
+            $tryFetch = function (string $targetChatId) use ($client, $baseUrl, &$reachable, &$lastError): array {
                 $response = $client->get("{$baseUrl}/api/messages/getAll", [
                     'chatId' => $targetChatId,
                     'includeMe' => 'false',
@@ -285,18 +282,23 @@ class WhatsAppService
                     ]);
                 }
 
+                $reachable = true;
                 if (!$response->successful()) {
-                    $reachable = true;
                     $lastError = 'Status HTTP OpenWA: ' . $response->status();
-                    continue;
+                    return [];
                 }
 
-                $reachable = true;
-                $body = $response->json();
-                $extracted = self::extractMessageArray($body);
-                if (!empty($extracted)) {
-                    $rawList = array_merge($rawList, $extracted);
-                    break;
+                return self::extractMessageArray($response->json());
+            };
+
+            $triedTargets[] = $chatId;
+            $rawList = $tryFetch($chatId);
+
+            // Hanya resolve @lid jika server OpenWA benar-benar terjangkau dan chat @c.us belum mengembalikan pesan
+            if (empty($rawList) && $reachable) {
+                $resolvedLid = self::resolveLidForChatId($chatId);
+                if ($resolvedLid !== null && !in_array($resolvedLid, $triedTargets, true)) {
+                    $rawList = $tryFetch($resolvedLid);
                 }
             }
 

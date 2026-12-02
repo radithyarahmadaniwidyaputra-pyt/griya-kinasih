@@ -16,6 +16,7 @@ class InitialDataSeeder extends Seeder
             [
                 'name' => 'Admin Griya Kinasih',
                 'phone_number' => '081234567890',
+                'phone_verified_at' => now(),
                 'password' => 'password',
                 'role' => Role::ADMIN,
             ]
@@ -26,6 +27,7 @@ class InitialDataSeeder extends Seeder
             [
                 'name' => 'Penyewa Griya Kinasih',
                 'phone_number' => '081298765432',
+                'phone_verified_at' => now(),
                 'password' => 'password',
                 'role' => Role::USER,
             ]

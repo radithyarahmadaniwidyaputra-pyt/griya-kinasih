@@ -23,3 +23,7 @@ yarn-error.log
 /.zed
 /.open-wa
 /session.data.json
+/database/*.sqlite
+/database/*.sqlite-journal
+/database/*.sqlite-wal
+/database/*.sqlite-shm
