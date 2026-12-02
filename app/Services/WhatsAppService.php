@@ -98,12 +98,10 @@ class WhatsAppService
 
     /**
      * Buat HTTP client standar ke server OpenWA dengan header API Key.
-     * Menormalkan localhost ke 127.0.0.1 agar Windows tidak tertahan 2 detik oleh resolusi IPv6 ::1.
      */
     private static function openwaClient(int $timeout = 3): array
     {
         $baseUrl = rtrim((string) Setting::get('openwa_url', config('services.openwa.url', 'http://localhost:8080')), '/');
-        $baseUrl = preg_replace('#^(https?://)localhost(?=[:/]|$)#i', '${1}127.0.0.1', $baseUrl) ?? $baseUrl;
         $apiKey = Setting::get('openwa_api_key', config('services.openwa.key'));
 
         $client = Http::connectTimeout(1)->timeout($timeout)->acceptJson();
