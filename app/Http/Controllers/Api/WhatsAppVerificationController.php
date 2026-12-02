@@ -106,6 +106,25 @@ class WhatsAppVerificationController extends Controller
         ]);
     }
 
+    public function cancel(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $verificationId = $request->input('verification_id');
+
+        $query = WhatsappVerification::where('user_id', $user->id)
+            ->where('status', 'pending');
+
+        if (is_string($verificationId) && $verificationId !== '') {
+            $query->where('id', $verificationId);
+        }
+
+        $cancelled = $query->update(['status' => 'superseded']);
+
+        return ApiResponse::success('Sesi verifikasi pending dibatalkan.', [
+            'cancelled' => $cancelled,
+        ]);
+    }
+
     public function check(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -149,26 +168,29 @@ class WhatsAppVerificationController extends Controller
             $openwaReachable = $pollResult['reachable'];
 
             $cutoffTimestamp = $verification->created_at
-                ? $verification->created_at->copy()->subMinute()->timestamp
+                ? $verification->created_at->copy()->subSeconds(5)->timestamp
                 : 0;
 
             $processed = false;
-            foreach ($pollResult['messages'] as $msg) {
+            foreach (array_reverse($pollResult['messages']) as $msg) {
                 $msgTs = $msg['timestamp'] ?? null;
                 if ($msgTs !== null && $msgTs > 0 && $msgTs < $cutoffTimestamp) {
                     continue;
                 }
                 $sender = $msg['from'] !== '' ? $msg['from'] : $verification->chat_id;
                 $candidates = $msg['sender_candidates'] ?? [$sender];
-                $outcome = $this->processIncomingMessage($sender, $msg['body'], $candidates);
-                if (in_array($outcome['outcome'], ['verified', 'failed'], true)) {
+                $outcome = $this->processIncomingMessage($sender, $msg['body'], $candidates, $verification->id, true);
+                if (
+                    in_array($outcome['outcome'], ['verified', 'failed'], true)
+                    && ($outcome['verification_id'] ?? null) === $verification->id
+                ) {
                     $processed = true;
                     break;
                 }
             }
 
             // Jika belum ditemukan di chat target (mis. user mengirim kode dari nomor berbeda),
-            // pindai chat pribadi terbaru di OpenWA untuk mendeteksi mismatch & mengirim balasan bot.
+            // pindai chat pribadi terbaru di OpenWA khusus untuk token sesi aktif ini.
             if (!$processed && $openwaReachable) {
                 $crossScan = WhatsAppService::findIncomingMessageByToken($verification->token, $cutoffTimestamp);
                 foreach ($crossScan['messages'] as $msg) {
@@ -177,8 +199,11 @@ class WhatsAppVerificationController extends Controller
                         continue;
                     }
                     $candidates = $msg['sender_candidates'] ?? [$sender];
-                    $outcome = $this->processIncomingMessage($sender, $msg['body'], $candidates);
-                    if (in_array($outcome['outcome'], ['verified', 'failed'], true)) {
+                    $outcome = $this->processIncomingMessage($sender, $msg['body'], $candidates, $verification->id, true);
+                    if (
+                        in_array($outcome['outcome'], ['verified', 'failed'], true)
+                        && ($outcome['verification_id'] ?? null) === $verification->id
+                    ) {
                         break;
                     }
                 }
@@ -297,8 +322,13 @@ class WhatsAppVerificationController extends Controller
         return ApiResponse::success('Webhook OpenWA diproses.', $result);
     }
 
-    private function processIncomingMessage(string $senderRaw, string $body, array $senderCandidates = []): array
-    {
+    private function processIncomingMessage(
+        string $senderRaw,
+        string $body,
+        array $senderCandidates = [],
+        ?string $onlyVerificationId = null,
+        bool $fromPolling = false
+    ): array {
         if (empty($senderCandidates)) {
             $senderCandidates = [$senderRaw];
         }
@@ -309,32 +339,48 @@ class WhatsAppVerificationController extends Controller
             $verification = WhatsappVerification::where('token', $token)->first();
 
             if ($verification) {
-                if (in_array($verification->status, ['verified', 'superseded'], true)) {
-                    $this->sendReplySafe(
-                        $senderRaw,
-                        'Kode verifikasi ini sudah digunakan atau tidak lagi aktif. Silakan minta kode baru di halaman verifikasi Griya Kinasih.'
-                    );
-
+                // Saat polling untuk sesi aktif tertentu, abaikan pesan token milik sesi lama agar tidak spam / memblokir sesi baru
+                if ($onlyVerificationId !== null && $verification->id !== $onlyVerificationId) {
                     return [
                         'outcome' => 'ignored',
-                        'reason' => 'already_used',
+                        'reason' => 'different_session',
                         'verification_id' => $verification->id,
                     ];
                 }
 
-                if ($verification->status === 'expired' || $verification->isExpired()) {
-                    $verification->update([
-                        'status' => 'expired',
-                        'failure_code' => 'expired',
-                        'failure_reason' => self::EXPIRED_REASON,
-                        'sender_chat_id' => $senderRaw,
-                        'received_message' => $body,
-                    ]);
+                // Sesi yang sudah final (verified/failed/expired/superseded) tidak boleh diproses ulang atau dibalas berulang
+                if ($verification->status !== 'pending') {
+                    if (!$fromPolling && in_array($verification->status, ['verified', 'superseded'], true)) {
+                        $this->sendReplySafe(
+                            $senderRaw,
+                            'Kode verifikasi ini sudah digunakan atau tidak lagi aktif. Silakan minta kode baru di halaman verifikasi Griya Kinasih.'
+                        );
+                    }
 
-                    $this->sendReplySafe(
-                        $senderRaw,
-                        'Kode verifikasi Anda sudah kedaluwarsa. Silakan tekan Coba Lagi pada halaman verifikasi Griya Kinasih.'
-                    );
+                    return [
+                        'outcome' => 'ignored',
+                        'reason' => $verification->status === 'failed' ? 'already_failed' : 'already_used',
+                        'verification_id' => $verification->id,
+                    ];
+                }
+
+                if ($verification->isExpired()) {
+                    $updated = WhatsappVerification::where('id', $verification->id)
+                        ->where('status', 'pending')
+                        ->update([
+                            'status' => 'expired',
+                            'failure_code' => 'expired',
+                            'failure_reason' => self::EXPIRED_REASON,
+                            'sender_chat_id' => $senderRaw,
+                            'received_message' => $body,
+                        ]);
+
+                    if ($updated > 0) {
+                        $this->sendReplySafe(
+                            $senderRaw,
+                            'Kode verifikasi Anda sudah kedaluwarsa. Silakan tekan Coba Lagi pada halaman verifikasi Griya Kinasih.'
+                        );
+                    }
 
                     return [
                         'outcome' => 'failed',
@@ -344,18 +390,22 @@ class WhatsAppVerificationController extends Controller
                 }
 
                 if (!$this->isSenderMatching($senderCandidates, $verification->chat_id)) {
-                    $verification->update([
-                        'status' => 'failed',
-                        'failure_code' => 'mismatch',
-                        'failure_reason' => self::MISMATCH_REASON,
-                        'sender_chat_id' => $senderRaw,
-                        'received_message' => $body,
-                    ]);
+                    $updated = WhatsappVerification::where('id', $verification->id)
+                        ->where('status', 'pending')
+                        ->update([
+                            'status' => 'failed',
+                            'failure_code' => 'mismatch',
+                            'failure_reason' => self::MISMATCH_REASON,
+                            'sender_chat_id' => $senderRaw,
+                            'received_message' => $body,
+                        ]);
 
-                    $this->sendReplySafe(
-                        $senderRaw,
-                        'Verifikasi gagal: nomor WhatsApp pengirim tidak cocok dengan nomor yang didaftarkan pada akun Griya Kinasih.'
-                    );
+                    if ($updated > 0) {
+                        $this->sendReplySafe(
+                            $senderRaw,
+                            'Verifikasi gagal: nomor WhatsApp pengirim tidak cocok dengan nomor yang didaftarkan pada akun Griya Kinasih.'
+                        );
+                    }
 
                     return [
                         'outcome' => 'failed',
@@ -364,16 +414,24 @@ class WhatsAppVerificationController extends Controller
                     ];
                 }
 
-                DB::transaction(function () use ($verification, $senderRaw, $body) {
-                    $verification->update([
-                        'status' => 'verified',
-                        'failure_code' => null,
-                        'failure_reason' => null,
-                        'sender_chat_id' => $senderRaw,
-                        'received_message' => $body,
-                        'verified_at' => now(),
-                    ]);
+                $verifiedNow = false;
+                DB::transaction(function () use ($verification, $senderRaw, $body, &$verifiedNow) {
+                    $updated = WhatsappVerification::where('id', $verification->id)
+                        ->where('status', 'pending')
+                        ->update([
+                            'status' => 'verified',
+                            'failure_code' => null,
+                            'failure_reason' => null,
+                            'sender_chat_id' => $senderRaw,
+                            'received_message' => $body,
+                            'verified_at' => now(),
+                        ]);
 
+                    if ($updated === 0) {
+                        return;
+                    }
+
+                    $verifiedNow = true;
                     $user = $verification->user;
                     if ($user) {
                         $user->update([
@@ -382,6 +440,14 @@ class WhatsAppVerificationController extends Controller
                         ]);
                     }
                 });
+
+                if (!$verifiedNow) {
+                    return [
+                        'outcome' => 'ignored',
+                        'reason' => 'already_used',
+                        'verification_id' => $verification->id,
+                    ];
+                }
 
                 ActivityLog::log(
                     ActivityType::USER,
@@ -404,25 +470,30 @@ class WhatsAppVerificationController extends Controller
 
         // Token tidak ditemukan di DB: cek apakah pengirim memiliki sesi pending dan mengirim pesan format verifikasi
         if (stripos($body, 'GK-') !== false || stripos($body, 'kode verifikasi') !== false) {
-            $pendingCandidates = WhatsappVerification::where('status', 'pending')
-                ->orderByDesc('created_at')
-                ->limit(10)
-                ->get();
+            $query = WhatsappVerification::where('status', 'pending')->orderByDesc('created_at');
+            if ($onlyVerificationId !== null) {
+                $query->where('id', $onlyVerificationId);
+            }
+            $pendingCandidates = $query->limit(10)->get();
 
             foreach ($pendingCandidates as $pendingBySender) {
                 if ($this->isSenderMatching($senderCandidates, $pendingBySender->chat_id)) {
-                    $pendingBySender->update([
-                        'status' => 'failed',
-                        'failure_code' => 'mismatch',
-                        'failure_reason' => self::MISMATCH_REASON,
-                        'sender_chat_id' => $senderRaw,
-                        'received_message' => $body,
-                    ]);
+                    $updated = WhatsappVerification::where('id', $pendingBySender->id)
+                        ->where('status', 'pending')
+                        ->update([
+                            'status' => 'failed',
+                            'failure_code' => 'mismatch',
+                            'failure_reason' => self::MISMATCH_REASON,
+                            'sender_chat_id' => $senderRaw,
+                            'received_message' => $body,
+                        ]);
 
-                    $this->sendReplySafe(
-                        $senderRaw,
-                        'Verifikasi gagal: kode verifikasi tidak cocok. Silakan kirim ulang pesan dari halaman verifikasi Griya Kinasih.'
-                    );
+                    if ($updated > 0) {
+                        $this->sendReplySafe(
+                            $senderRaw,
+                            'Verifikasi gagal: kode verifikasi tidak cocok. Silakan kirim ulang pesan dari halaman verifikasi Griya Kinasih.'
+                        );
+                    }
 
                     return [
                         'outcome' => 'failed',

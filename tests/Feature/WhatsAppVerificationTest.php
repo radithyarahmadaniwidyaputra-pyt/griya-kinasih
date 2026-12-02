@@ -360,4 +360,123 @@ class WhatsAppVerificationTest extends TestCase
                 && str_contains((string) $request['content'], 'tidak cocok');
         });
     }
+
+    public function test_changing_phone_generates_new_token_and_never_spams_on_old_failed_messages(): void
+    {
+        Setting::updateOrCreate(
+            ['key' => 'openwa_bot_number'],
+            ['value' => '6285133230617', 'group' => 'whatsapp', 'is_public' => false]
+        );
+
+        $sendTextCount = 0;
+
+        Http::fake(function ($request) use (&$sendTextCount) {
+            $url = $request->url();
+            if (str_contains($url, '/health')) {
+                return Http::response(['connected' => true, 'session' => ['state' => 'READY', 'ready' => true]], 200);
+            }
+            if (str_contains($url, '/api/contacts/checkNumberStatus')) {
+                if (str_contains($url, '6287869222283')) {
+                    return Http::response(['success' => true, 'data' => ['id' => '110342055170224@lid', 'status' => 200, 'numberExists' => true, 'canReceiveMessage' => true]], 200);
+                }
+
+                return Http::response(['success' => true, 'data' => ['id' => '62878626565551@c.us', 'status' => 404, 'canReceiveMessage' => false]], 200);
+            }
+            if (str_contains($url, '/api/chats/getAll')) {
+                return Http::response([
+                    'success' => true,
+                    'data' => [
+                        ['id' => '110342055170224@lid', 't' => now()->timestamp, 'unreadCount' => 2, 'isGroup' => false],
+                    ],
+                ], 200);
+            }
+            if (str_contains($url, '/api/messages/getAll')) {
+                $oldFailedToken = WhatsappVerification::where('user_id', $this->unverifiedUser->id)
+                    ->where('status', 'failed')
+                    ->value('token');
+                $currentPendingToken = WhatsappVerification::where('user_id', $this->unverifiedUser->id)
+                    ->where('status', 'pending')
+                    ->value('token');
+
+                $msgs = [];
+                if ($oldFailedToken) {
+                    $msgs[] = [
+                        'fromMe' => false,
+                        'from' => '110342055170224@lid',
+                        'chatId' => '110342055170224@lid',
+                        'body' => "Kode verifikasi: {$oldFailedToken}",
+                        'timestamp' => now()->subSeconds(2)->timestamp,
+                    ];
+                }
+                if ($currentPendingToken) {
+                    $msgs[] = [
+                        'fromMe' => false,
+                        'from' => '110342055170224@lid',
+                        'chatId' => '110342055170224@lid',
+                        'body' => "Kode verifikasi: {$currentPendingToken}",
+                        'timestamp' => now()->timestamp,
+                    ];
+                }
+
+                return Http::response(['success' => true, 'data' => $msgs], 200);
+            }
+            if (str_contains($url, '/api/messages/sendText')) {
+                $sendTextCount++;
+                return Http::response(['success' => true, 'data' => 'ok'], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        // 1. User first submits wrong phone -> mismatch fails once
+        $first = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '0878626565551'])
+            ->assertStatus(200);
+        $firstToken = $first->json('data.token');
+
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/check', ['verification_id' => $first->json('data.verification_id')])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'failed');
+
+        // Re-checking the same failed verification must NOT re-send bot reply
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/check', ['verification_id' => $first->json('data.verification_id')])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'failed');
+
+        $this->assertEquals(1, $sendTextCount);
+
+        // 2. User cancels an active pending session when clicking "Ubah Nomor WhatsApp" -> old pending becomes superseded
+        $temp = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '08785262854'])
+            ->assertStatus(200);
+        $tempToken = $temp->json('data.token');
+        $this->assertNotEquals($firstToken, $tempToken);
+
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/cancel', ['verification_id' => $temp->json('data.verification_id')])
+            ->assertStatus(200)
+            ->assertJsonPath('data.cancelled', 1);
+
+        $this->assertEquals('superseded', WhatsappVerification::findOrFail($temp->json('data.verification_id'))->status);
+
+        // 3. User changes phone to real number -> brand new token generated & old failed message in chat must NOT spam or block verification
+        $second = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '087869222283'])
+            ->assertStatus(200);
+        $secondToken = $second->json('data.token');
+
+        $this->assertNotEquals($firstToken, $secondToken);
+        $this->assertNotEquals($tempToken, $secondToken);
+
+        $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/check', ['verification_id' => $second->json('data.verification_id')])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'verified')
+            ->assertJsonPath('data.user.phone_number', '087869222283');
+
+        // Only 1 failure reply + 1 success reply total (zero spam)
+        $this->assertEquals(2, $sendTextCount);
+    }
 }

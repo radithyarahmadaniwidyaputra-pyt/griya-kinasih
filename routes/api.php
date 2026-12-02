@@ -55,6 +55,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/whatsapp-verification/status', [WhatsAppVerificationController::class, 'status']);
     Route::post('/whatsapp-verification/start', [WhatsAppVerificationController::class, 'start']);
     Route::post('/whatsapp-verification/check', [WhatsAppVerificationController::class, 'check']);
+    Route::post('/whatsapp-verification/cancel', [WhatsAppVerificationController::class, 'cancel']);
 
     // SYSTEM NOTIFICATIONS (Static route before admin {system_notification} wildcard)
     Route::patch('/system-notifications/read-all', [SystemNotificationController::class, 'markAllAsRead']);

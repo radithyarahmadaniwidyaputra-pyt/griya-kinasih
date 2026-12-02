@@ -143,8 +143,17 @@
 
     if (!window._gkWaCleanupBound) {
         window._gkWaCleanupBound = true;
-        document.addEventListener('turbo:before-cache', stopPolling);
+        document.addEventListener('turbo:before-cache', function () {
+            stopPolling();
+            var pageEl = document.querySelector('[data-page="verifikasi-whatsapp"]');
+            if (pageEl) {
+                delete pageEl.dataset.gkInit;
+            }
+        });
     }
+
+    if (window._gkWaPageRegistered) return;
+    window._gkWaPageRegistered = true;
 
     GK.onPage('[data-page="verifikasi-whatsapp"]', async function (root) {
         stopPolling();
@@ -190,6 +199,8 @@
 
         var currentVerification = null;
         var lastPhone = '';
+        var isChecking = false;
+        var sessionSeq = 0;
 
         function showPanel(name) {
             stopPolling();
@@ -265,6 +276,10 @@
                 phoneInput.focus();
                 return;
             }
+            sessionSeq += 1;
+            var mySeq = sessionSeq;
+            stopPolling();
+            currentVerification = null;
             setInputError('');
             submitBtn.disabled = true;
             retryBtn.disabled = true;
@@ -277,6 +292,10 @@
             submitBtn.disabled = false;
             retryBtn.disabled = false;
 
+            if (mySeq !== sessionSeq) {
+                return;
+            }
+
             if (!res.ok || !res.data) {
                 var errMsg = GK.firstError(res);
                 setInputError(errMsg);
@@ -288,25 +307,39 @@
         }
 
         async function runCheck(silent) {
+            if (isChecking) return;
+            var requestedId = currentVerification && currentVerification.verification_id
+                ? currentVerification.verification_id
+                : null;
+            if (!requestedId) return;
+
+            var mySeq = sessionSeq;
+            isChecking = true;
             if (!silent) {
                 checkBtn.disabled = true;
                 checkBtn.textContent = 'Memeriksa...';
             }
-            var payload = currentVerification && currentVerification.verification_id
-                ? { verification_id: currentVerification.verification_id }
-                : {};
-            var res = await GK.api('/whatsapp-verification/check', {
-                method: 'POST',
-                body: payload
-            });
-
-            if (!silent) {
-                checkBtn.disabled = false;
-                checkBtn.textContent = 'Periksa Status Verifikasi';
+            var payload = { verification_id: requestedId };
+            var res;
+            try {
+                res = await GK.api('/whatsapp-verification/check', {
+                    method: 'POST',
+                    body: payload
+                });
+            } finally {
+                isChecking = false;
+                if (!silent) {
+                    checkBtn.disabled = false;
+                    checkBtn.textContent = 'Periksa Status Verifikasi';
+                }
             }
 
-            if (!res.ok || !res.data) {
-                if (!silent) GK.toast(GK.firstError(res), 'error');
+            if (mySeq !== sessionSeq || !currentVerification || currentVerification.verification_id !== requestedId) {
+                return;
+            }
+
+            if (!res || !res.ok || !res.data) {
+                if (!silent && res) GK.toast(GK.firstError(res), 'error');
                 return;
             }
 
@@ -354,10 +387,27 @@
         });
 
         function goBackToInput() {
+            sessionSeq += 1;
+            stopPolling();
+            var pendingId = currentVerification && currentVerification.status === 'pending'
+                ? currentVerification.verification_id
+                : null;
+            currentVerification = null;
+            waitPhoneEl.textContent = '-';
+            tokenCodeEl.textContent = '-';
+            openWaLink.href = '#';
             setInputError('');
             phoneInput.value = lastPhone || '';
             showPanel('input');
             phoneInput.focus();
+            phoneInput.select();
+
+            if (pendingId) {
+                GK.api('/whatsapp-verification/cancel', {
+                    method: 'POST',
+                    body: { verification_id: pendingId }
+                }).catch(function () {});
+            }
         }
 
         waitChangeBtn.addEventListener('click', goBackToInput);
