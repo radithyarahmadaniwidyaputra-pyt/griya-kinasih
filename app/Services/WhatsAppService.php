@@ -342,6 +342,103 @@ class WhatsAppService
         }
     }
 
+    /**
+     * Cari pesan masuk di seluruh chat pribadi terbaru yang mengandung token verifikasi tertentu.
+     * Dipakai sebagai fallback ketika pengirim mengirim token dari nomor berbeda (mismatch)
+     * dan OpenWA v5 CLI belum menembakkan webhook otomatis.
+     */
+    public static function findIncomingMessageByToken(string $token, int $cutoffTimestamp = 0): array
+    {
+        $enabled = Setting::get('openwa_enabled', config('services.openwa.enabled', 'true'));
+        if (filter_var($enabled, FILTER_VALIDATE_BOOLEAN) === false) {
+            return ['reachable' => false, 'messages' => [], 'error' => 'Integrasi WhatsApp dinonaktifkan.'];
+        }
+
+        try {
+            [$client, $baseUrl] = self::openwaClient(3);
+
+            $chatsResponse = $client->get("{$baseUrl}/api/chats/getAll", [
+                'withNewMessagesOnly' => 'true',
+            ]);
+
+            $chats = $chatsResponse->successful() ? self::extractMessageArray($chatsResponse->json()) : [];
+            if (empty($chats)) {
+                $chatsResponse = $client->get("{$baseUrl}/api/chats/getAll");
+                $chats = $chatsResponse->successful() ? self::extractMessageArray($chatsResponse->json()) : [];
+            }
+
+            if (!$chatsResponse->successful()) {
+                return ['reachable' => true, 'messages' => [], 'error' => 'Status HTTP OpenWA: ' . $chatsResponse->status()];
+            }
+
+            $privateChats = [];
+            foreach ($chats as $chat) {
+                if (!is_array($chat)) {
+                    continue;
+                }
+                $id = is_string($chat['id'] ?? null) ? $chat['id'] : '';
+                if ($id === '' || str_ends_with($id, '@g.us') || !empty($chat['isGroup'])) {
+                    continue;
+                }
+                $lastT = is_numeric($chat['t'] ?? null) ? (int) $chat['t'] : 0;
+                if ($cutoffTimestamp > 0 && $lastT > 0 && $lastT < $cutoffTimestamp) {
+                    continue;
+                }
+                $privateChats[] = ['id' => $id, 't' => $lastT];
+            }
+
+            usort($privateChats, fn ($a, $b) => $b['t'] <=> $a['t']);
+            $privateChats = array_slice($privateChats, 0, 8);
+
+            $matched = [];
+            $tokenUpper = strtoupper($token);
+
+            foreach ($privateChats as $c) {
+                $msgRes = $client->get("{$baseUrl}/api/messages/getAll", [
+                    'chatId' => $c['id'],
+                    'includeMe' => 'false',
+                    'includeNotifications' => 'false',
+                ]);
+                if (!$msgRes->successful()) {
+                    continue;
+                }
+
+                $items = self::extractMessageArray($msgRes->json());
+                foreach (array_reverse($items) as $item) {
+                    if (!is_array($item) || !empty($item['fromMe'])) {
+                        continue;
+                    }
+                    $text = $item['body'] ?? $item['content'] ?? $item['text'] ?? $item['message'] ?? null;
+                    if (!is_string($text) || stripos($text, $tokenUpper) === false) {
+                        continue;
+                    }
+                    $ts = $item['timestamp'] ?? $item['t'] ?? null;
+                    if ($cutoffTimestamp > 0 && is_numeric($ts) && (int) $ts > 0 && (int) $ts < $cutoffTimestamp) {
+                        continue;
+                    }
+                    $from = $item['from'] ?? ($item['senderId'] ?? ($item['sender']['id'] ?? ($item['chatId'] ?? $c['id'])));
+                    $matched[] = [
+                        'from' => (string) $from,
+                        'sender_candidates' => array_values(array_unique(array_filter([
+                            is_string($item['from'] ?? null) ? $item['from'] : null,
+                            is_string($item['senderId'] ?? null) ? $item['senderId'] : null,
+                            is_string($item['sender']['id'] ?? null) ? $item['sender']['id'] : null,
+                            is_string($item['chatId'] ?? null) ? $item['chatId'] : null,
+                            $c['id'],
+                        ]))),
+                        'body' => $text,
+                        'timestamp' => is_numeric($ts) ? (int) $ts : null,
+                    ];
+                    break 2;
+                }
+            }
+
+            return ['reachable' => true, 'messages' => $matched, 'error' => null];
+        } catch (\Throwable $e) {
+            return ['reachable' => false, 'messages' => [], 'error' => $e->getMessage()];
+        }
+    }
+
     private static function extractMessageArray(mixed $body): array
     {
         if (!is_array($body)) {

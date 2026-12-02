@@ -152,6 +152,7 @@ class WhatsAppVerificationController extends Controller
                 ? $verification->created_at->copy()->subMinute()->timestamp
                 : 0;
 
+            $processed = false;
             foreach ($pollResult['messages'] as $msg) {
                 $msgTs = $msg['timestamp'] ?? null;
                 if ($msgTs !== null && $msgTs > 0 && $msgTs < $cutoffTimestamp) {
@@ -161,7 +162,25 @@ class WhatsAppVerificationController extends Controller
                 $candidates = $msg['sender_candidates'] ?? [$sender];
                 $outcome = $this->processIncomingMessage($sender, $msg['body'], $candidates);
                 if (in_array($outcome['outcome'], ['verified', 'failed'], true)) {
+                    $processed = true;
                     break;
+                }
+            }
+
+            // Jika belum ditemukan di chat target (mis. user mengirim kode dari nomor berbeda),
+            // pindai chat pribadi terbaru di OpenWA untuk mendeteksi mismatch & mengirim balasan bot.
+            if (!$processed && $openwaReachable) {
+                $crossScan = WhatsAppService::findIncomingMessageByToken($verification->token, $cutoffTimestamp);
+                foreach ($crossScan['messages'] as $msg) {
+                    $sender = $msg['from'] !== '' ? $msg['from'] : '';
+                    if ($sender === '') {
+                        continue;
+                    }
+                    $candidates = $msg['sender_candidates'] ?? [$sender];
+                    $outcome = $this->processIncomingMessage($sender, $msg['body'], $candidates);
+                    if (in_array($outcome['outcome'], ['verified', 'failed'], true)) {
+                        break;
+                    }
                 }
             }
 

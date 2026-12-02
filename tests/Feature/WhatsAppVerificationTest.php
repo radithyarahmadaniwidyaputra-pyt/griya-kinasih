@@ -293,4 +293,71 @@ class WhatsAppVerificationTest extends TestCase
 
         $this->assertTrue($this->unverifiedUser->fresh()->isWhatsappVerified());
     }
+
+    public function test_openwa_active_pull_detects_cross_number_mismatch_without_webhook(): void
+    {
+        Http::fake(function ($request) {
+            $url = $request->url();
+            if (str_contains($url, '/health')) {
+                return Http::response(['connected' => true, 'session' => ['state' => 'READY', 'ready' => true]], 200);
+            }
+            if (str_contains($url, '/api/contacts/checkNumberStatus')) {
+                return Http::response(['success' => true, 'data' => ['id' => '62878626565551@c.us', 'status' => 404, 'canReceiveMessage' => false]], 200);
+            }
+            if (str_contains($url, '/api/chats/getAll')) {
+                return Http::response([
+                    'success' => true,
+                    'data' => [
+                        ['id' => '110342055170224@lid', 't' => now()->timestamp, 'unreadCount' => 1, 'isGroup' => false],
+                    ],
+                ], 200);
+            }
+            if (str_contains($url, '/api/messages/getAll')) {
+                if (str_contains($url, '110342055170224%40lid') || str_contains($url, '110342055170224@lid')) {
+                    $token = WhatsappVerification::where('user_id', $this->unverifiedUser->id)
+                        ->where('status', 'pending')
+                        ->value('token');
+
+                    return Http::response([
+                        'success' => true,
+                        'data' => [
+                            [
+                                'fromMe' => false,
+                                'from' => '110342055170224@lid',
+                                'chatId' => '110342055170224@lid',
+                                'body' => "Kode verifikasi: {$token}",
+                                'timestamp' => now()->timestamp,
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response(['success' => true, 'data' => 'ERROR: Chat not found'], 200);
+            }
+            if (str_contains($url, '/api/messages/sendText')) {
+                return Http::response(['success' => true, 'data' => 'msg-reply-ok'], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $start = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/start', ['phone_number' => '0878626565551'])
+            ->assertStatus(200);
+
+        $check = $this->actingAs($this->unverifiedUser, 'sanctum')
+            ->postJson('/api/whatsapp-verification/check', [
+                'verification_id' => $start->json('data.verification_id'),
+            ]);
+
+        $check->assertStatus(200)
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.failure_code', 'mismatch');
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), '/api/messages/sendText')
+                && $request['to'] === '110342055170224@lid'
+                && str_contains((string) $request['content'], 'tidak cocok');
+        });
+    }
 }
