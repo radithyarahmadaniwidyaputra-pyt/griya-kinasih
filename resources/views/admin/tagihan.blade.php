@@ -2,157 +2,76 @@
 @section('title','Kelola Tagihan - Admin Griya Kinasih')
 
 @section('content')
-<div class="admin-page-label">ADMIN</div>
-<h1 class="admin-page-title">Kelola Tagihan</h1>
-<p class="admin-page-sub">Kelola tagihan dan jatuh tempo penghuni.</p>
+<div id="gk-admin-tagihan">
+    <div class="admin-page-label">ADMIN</div>
+    <h1 class="admin-page-title">Kelola Tagihan</h1>
+    <p class="admin-page-sub">Kelola tagihan dan jatuh tempo penghuni.</p>
 
-<div class="data-panel">
-    <div class="data-panel-header">
-        <div class="data-panel-title">Data Tagihan</div>
-        <div class="data-filters">
-            <input type="text" id="search-tagihan" class="search-input" placeholder="Cari data..." oninput="filterTagihan()">
-            <div class="custom-dropdown" id="dropdown-tagihan-status">
-                <div class="custom-dropdown-trigger"><span id="label-tagihan-status">Semua status</span></div>
-                <div class="custom-dropdown-menu">
-                    <button class="selected" onclick="selectDropdown('dropdown-tagihan-status','label-tagihan-status','Semua status',filterTagihan)">Semua status</button>
-                    <button onclick="selectDropdown('dropdown-tagihan-status','label-tagihan-status','Menunggu',filterTagihan)">Menunggu</button>
-                    <button onclick="selectDropdown('dropdown-tagihan-status','label-tagihan-status','Lunas',filterTagihan)">Lunas</button>
-                    <button onclick="selectDropdown('dropdown-tagihan-status','label-tagihan-status','Terlambat',filterTagihan)">Terlambat</button>
+    <div class="data-panel">
+        <div class="data-panel-header">
+            <div class="data-panel-title">Data Tagihan</div>
+            <div class="data-filters">
+                <input type="text" id="search-tagihan" class="search-input" placeholder="Cari penyewa, properti, atau ID...">
+                <div class="custom-dropdown" id="dropdown-tagihan-status">
+                    <div class="custom-dropdown-trigger"><span id="label-tagihan-status">Semua status</span></div>
+                    <div class="custom-dropdown-menu">
+                        <button type="button" class="selected" data-val="">Semua status</button>
+                        <button type="button" data-val="menunggu">Menunggu</button>
+                        <button type="button" data-val="lunas">Lunas</button>
+                        <button type="button" data-val="terlambat">Terlambat</button>
+                        <button type="button" data-val="batal">Dibatalkan</button>
+                    </div>
                 </div>
             </div>
         </div>
+
+        <div class="table-wrap"><table class="data-table" id="tagihan-table">
+            <thead>
+                <tr>
+                    <th>ID TAGIHAN</th>
+                    <th>PENYEWA</th>
+                    <th>PROPERTI</th>
+                    <th>PERIODE</th>
+                    <th>JUMLAH</th>
+                    <th>JATUH TEMPO</th>
+                    <th>STATUS</th>
+                    <th>AKSI</th>
+                </tr>
+            </thead>
+            <tbody id="gk-at-tbody">
+                <tr><td colspan="8" style="text-align:center;padding:32px;color:#667085">Memuat data tagihan...</td></tr>
+            </tbody>
+        </table></div>
+
+        <div class="pagination">
+            <span id="gk-at-count">0 tagihan</span>
+        </div>
     </div>
 
-    <div class="table-wrap"><table class="data-table" id="tagihan-table">
-        <thead>
-            <tr>
-                <th>ID TAGIHAN</th>
-                <th>PENYEWA</th>
-                <th>PROPERTI</th>
-                <th>PERIODE</th>
-                <th>JUMLAH</th>
-                <th>JATUH TEMPO</th>
-                <th>STATUS</th>
-                <th>AKSI</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr data-status="Menunggu">
-                <td><strong style="color:#1f653e">INV-260901</strong></td>
-                <td>Alya Pratama</td>
-                <td>Kos Griya Kinasih A</td>
-                <td>September 2026</td>
-                <td>Rp1.200.000</td>
-                <td>05 Sep 2026</td>
-                <td><span class="badge-sm badge-menunggu">Menunggu</span></td>
-                <td>
-                    <button class="btn-action" onclick="showDetailTagihan('INV-260901','Alya Pratama','Kos Griya Kinasih A','September 2026','Rp1.200.000','05 Sep 2026','Menunggu')">Detail</button>
-                    <button class="btn-action" onclick="kirimPengingat(this,'Alya Pratama')">Kirim Pengingat</button>
-                </td>
-            </tr>
-            <tr data-status="Menunggu">
-                <td><strong style="color:#1f653e">INV-260902</strong></td>
-                <td>Dimas Ardiansyah</td>
-                <td>Kos Griya Kinasih B</td>
-                <td>September 2026</td>
-                <td>Rp1.350.000</td>
-                <td>07 Sep 2026</td>
-                <td><span class="badge-sm badge-menunggu">Menunggu</span></td>
-                <td>
-                    <button class="btn-action" onclick="showDetailTagihan('INV-260902','Dimas Ardiansyah','Kos Griya Kinasih B','September 2026','Rp1.350.000','07 Sep 2026','Menunggu')">Detail</button>
-                    <button class="btn-action" onclick="kirimPengingat(this,'Dimas Ardiansyah')">Kirim Pengingat</button>
-                </td>
-            </tr>
-            <tr data-status="Lunas">
-                <td><strong style="color:#1f653e">INV-260903</strong></td>
-                <td>Naya Putri</td>
-                <td>Ruko Griya Kinasih 02</td>
-                <td>Mar 2026 — Feb 2027</td>
-                <td>Rp40.000.000</td>
-                <td>01 Mar 2027</td>
-                <td><span class="badge-sm badge-lunas">Lunas</span></td>
-                <td>
-                    <button class="btn-action" onclick="showDetailTagihan('INV-260903','Naya Putri','Ruko Griya Kinasih 02','Mar 2026 — Feb 2027','Rp40.000.000','01 Mar 2027','Lunas')">Detail</button>
-                </td>
-            </tr>
-            <tr data-status="Terlambat">
-                <td><strong style="color:#1f653e">INV-260904</strong></td>
-                <td>Sari Dewi</td>
-                <td>Kos Griya Kinasih C</td>
-                <td>September 2026</td>
-                <td>Rp1.100.000</td>
-                <td>10 Sep 2026</td>
-                <td><span class="badge-sm badge-terlambat">Terlambat</span></td>
-                <td>
-                    <button class="btn-action" onclick="showDetailTagihan('INV-260904','Sari Dewi','Kos Griya Kinasih C','September 2026','Rp1.100.000','10 Sep 2026','Terlambat')">Detail</button>
-                    <button class="btn-action" onclick="kirimPengingat(this,'Sari Dewi')">Kirim Pengingat</button>
-                </td>
-            </tr>
-            <tr data-status="Lunas">
-                <td><strong style="color:#1f653e">INV-260905</strong></td>
-                <td>Alya Pratama</td>
-                <td>Kos Griya Kinasih A</td>
-                <td>Agustus 2026</td>
-                <td>Rp1.200.000</td>
-                <td>05 Agu 2026</td>
-                <td><span class="badge-sm badge-lunas">Lunas</span></td>
-                <td>
-                    <button class="btn-action" onclick="showDetailTagihan('INV-260905','Alya Pratama','Kos Griya Kinasih A','Agustus 2026','Rp1.200.000','05 Agu 2026','Lunas')">Detail</button>
-                </td>
-            </tr>
-        </tbody>
-    </table></div>
-
-    <div class="pagination">
-        <span>Menampilkan 1-5 dari 5 tagihan</span>
-        <div class="pagination-pages">
-            <button class="active">1</button>
-        </div>
-    </div>
-</div>
-
-{{-- Modal Detail Tagihan (Sesuai DETAIL TAGIHAN.png) --}}
-<div class="modal-overlay" id="modal-detail-tagihan">
-    <div class="modal-card">
-        <div class="modal-header">
-            <h2 class="modal-title">Detail Tagihan</h2>
-            <button class="modal-close" onclick="closeModal('modal-detail-tagihan')">&times;</button>
-        </div>
-        <div class="modal-row">
-            <div class="modal-field">
-                <label>ID Tagihan</label>
-                <input type="text" id="detail-tagihan-id" value="INV-260901" readonly>
+    <div class="modal-overlay" id="modal-detail-tagihan">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 class="modal-title">Detail Tagihan</h2>
+                <button type="button" class="modal-close" onclick="closeModal('modal-detail-tagihan')">&times;</button>
             </div>
-            <div class="modal-field">
-                <label>Status</label>
-                <input type="text" id="detail-tagihan-status" value="Menunggu" readonly style="font-weight:600">
+            <input type="hidden" id="det-tag-raw-id">
+            <div class="modal-row">
+                <div class="modal-field"><label>ID Tagihan</label><input type="text" id="det-tag-id" readonly></div>
+                <div class="modal-field"><label>Status</label><input type="text" id="det-tag-status" readonly></div>
             </div>
-        </div>
-        <div class="modal-field">
-            <label>Penyewa</label>
-            <input type="text" id="detail-tagihan-penyewa" value="Alya Pratama" readonly>
-        </div>
-        <div class="modal-field">
-            <label>Properti</label>
-            <input type="text" id="detail-tagihan-properti" value="Kos Griya Kinasih A" readonly>
-        </div>
-        <div class="modal-row">
-            <div class="modal-field">
-                <label>Periode</label>
-                <input type="text" id="detail-tagihan-periode" value="September 2026" readonly>
+            <div class="modal-row">
+                <div class="modal-field"><label>Penyewa</label><input type="text" id="det-tag-penyewa" readonly></div>
+                <div class="modal-field"><label>Properti</label><input type="text" id="det-tag-properti" readonly></div>
             </div>
-            <div class="modal-field">
-                <label>Jatuh Tempo</label>
-                <input type="text" id="detail-tagihan-tempo" value="05 Sep 2026" readonly>
+            <div class="modal-row">
+                <div class="modal-field"><label>Periode</label><input type="text" id="det-tag-periode" readonly></div>
+                <div class="modal-field"><label>Jatuh Tempo</label><input type="text" id="det-tag-tempo" readonly></div>
             </div>
-        </div>
-        <div class="modal-field">
-            <label>Jumlah</label>
-            <input type="text" id="detail-tagihan-jumlah" value="Rp1.200.000" readonly style="font-weight:700;font-size:16px;color:#182230">
-        </div>
-        <div class="modal-footer">
-            <button class="btn-admin-outline" onclick="closeModal('modal-detail-tagihan')">Tutup</button>
-            <button class="btn-admin-primary" id="btn-modal-kirim-pengingat" onclick="kirimPengingatFromModal()">Kirim Pengingat</button>
+            <div class="modal-field"><label>Jumlah Tagihan</label><input type="text" id="det-tag-jumlah" readonly style="font-weight:700;color:#1f653e"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn-admin-outline" onclick="closeModal('modal-detail-tagihan')">Tutup</button>
+                <button type="button" class="btn-admin-primary" id="btn-modal-remind" style="display:none">Kirim Pengingat</button>
+            </div>
         </div>
     </div>
 </div>
@@ -160,46 +79,111 @@
 
 @push('js')
 <script>
-function filterTagihan() {
-    const q = document.getElementById('search-tagihan').value.toLowerCase();
-    const status = document.getElementById('label-tagihan-status').textContent;
-    const rows = document.querySelectorAll('#tagihan-table tbody tr');
+(function () {
+    GK.onPage('#gk-admin-tagihan', function () {
+        var tbody = document.getElementById('gk-at-tbody');
+        var allBills = [];
+        var filterStatus = '';
+        var filterSearch = '';
 
-    rows.forEach(tr => {
-        const text = tr.textContent.toLowerCase();
-        const rStatus = tr.getAttribute('data-status');
+        async function sendRemind(billId, btn) {
+            if (btn) btn.disabled = true;
+            var res = await GK.api('/bills/' + encodeURIComponent(billId) + '/remind', { method: 'POST' });
+            if (btn) btn.disabled = false;
+            if (res.ok) GK.toast(res.message || 'Pengingat terkirim.', 'success');
+            else GK.toast(GK.firstError(res), 'error');
+        }
 
-        const matchQ = !q || text.includes(q);
-        const matchStatus = (status === 'Semua status' || rStatus === status);
+        function renderTable() {
+            var rows = allBills.filter(function (b) {
+                if (filterStatus && b.status !== filterStatus) return false;
+                if (filterSearch) {
+                    var q = filterSearch.toLowerCase();
+                    var uname = (b.rental && b.rental.user && b.rental.user.name || '').toLowerCase();
+                    var pname = (b.rental && b.rental.property && b.rental.property.name || '').toLowerCase();
+                    if ((b.id || '').toLowerCase().indexOf(q) === -1 && uname.indexOf(q) === -1 && pname.indexOf(q) === -1) return false;
+                }
+                return true;
+            });
 
-        tr.style.display = (matchQ && matchStatus) ? '' : 'none';
+            document.getElementById('gk-at-count').textContent = 'Menampilkan ' + rows.length + ' tagihan';
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:32px;color:#667085">Belum ada data tagihan.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = rows.map(function (b) {
+                var r = b.rental || {};
+                var u = r.user || {};
+                var p = r.property || {};
+                var bm = GK.billStatusMeta(b.status);
+                var canRemind = b.status === 'menunggu' || b.status === 'terlambat';
+                return '<tr>' +
+                    '<td><strong style="color:#1f653e">' + GK.esc(b.id) + '</strong></td>' +
+                    '<td>' + GK.esc(u.name || '-') + '</td>' +
+                    '<td>' + GK.esc(p.name || '-') + '</td>' +
+                    '<td>' + GK.esc(GK.shortDate(b.period_start)) + ' - ' + GK.esc(GK.shortDate(b.period_end)) + '</td>' +
+                    '<td>' + GK.esc(GK.rupiah(b.amount)) + '</td>' +
+                    '<td>' + GK.esc(GK.shortDate(b.due_date)) + '</td>' +
+                    '<td><span class="badge-sm" style="background:' + bm.bg + ';color:' + bm.color + '">' + GK.esc(bm.label) + '</span></td>' +
+                    '<td>' +
+                        '<button type="button" class="btn-action" data-det-bill="' + GK.esc(b.id) + '">Detail</button> ' +
+                        (canRemind ? '<button type="button" class="btn-action" data-rem-bill="' + GK.esc(b.id) + '">Kirim Pengingat</button>' : '') +
+                    '</td>' +
+                '</tr>';
+            }).join('');
+
+            tbody.querySelectorAll('[data-det-bill]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var b = allBills.find(function (x) { return x.id === btn.dataset.detBill; });
+                    if (!b) return;
+                    var r = b.rental || {};
+                    document.getElementById('det-tag-raw-id').value = b.id;
+                    document.getElementById('det-tag-id').value = b.id;
+                    document.getElementById('det-tag-status').value = GK.billStatusMeta(b.status).label;
+                    document.getElementById('det-tag-penyewa').value = (r.user && r.user.name) || '-';
+                    document.getElementById('det-tag-properti').value = (r.property && r.property.name) || '-';
+                    document.getElementById('det-tag-periode').value = GK.shortDate(b.period_start) + ' - ' + GK.shortDate(b.period_end);
+                    document.getElementById('det-tag-tempo').value = GK.date(b.due_date);
+                    document.getElementById('det-tag-jumlah').value = GK.rupiah(b.amount);
+                    document.getElementById('btn-modal-remind').style.display = (b.status === 'menunggu' || b.status === 'terlambat') ? 'inline-flex' : 'none';
+                    openModal('modal-detail-tagihan');
+                });
+            });
+
+            tbody.querySelectorAll('[data-rem-bill]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    sendRemind(btn.dataset.remBill, btn);
+                });
+            });
+        }
+
+        document.getElementById('btn-modal-remind').addEventListener('click', function () {
+            var id = document.getElementById('det-tag-raw-id').value;
+            sendRemind(id, this);
+        });
+
+        async function loadBills() {
+            var res = await GK.api('/bills?per_page=50');
+            allBills = (res.ok && res.data && res.data.data) ? res.data.data : [];
+            renderTable();
+        }
+
+        document.getElementById('search-tagihan').addEventListener('input', function () {
+            filterSearch = this.value.trim();
+            renderTable();
+        });
+        document.querySelectorAll('#dropdown-tagihan-status .custom-dropdown-menu button').forEach(function (b) {
+            b.addEventListener('click', function () {
+                selectDropdown('dropdown-tagihan-status', 'label-tagihan-status', b.textContent, function () {
+                    filterStatus = b.dataset.val || '';
+                    renderTable();
+                });
+            });
+        });
+
+        loadBills();
     });
-}
-
-function showDetailTagihan(id, penyewa, properti, periode, jumlah, tempo, status) {
-    document.getElementById('detail-tagihan-id').value = id;
-    document.getElementById('detail-tagihan-penyewa').value = penyewa;
-    document.getElementById('detail-tagihan-properti').value = properti;
-    document.getElementById('detail-tagihan-periode').value = periode;
-    document.getElementById('detail-tagihan-jumlah').value = jumlah;
-    document.getElementById('detail-tagihan-tempo').value = tempo;
-    document.getElementById('detail-tagihan-status').value = status;
-    openModal('modal-detail-tagihan');
-}
-
-function kirimPengingat(btn, nama) {
-    btn.textContent = 'Terkirim ✓';
-    btn.style.color = '#1f653e';
-    btn.style.borderColor = '#1f653e';
-    setTimeout(() => {
-        alert('Pengingat pembayaran telah dikirim ke ' + nama);
-    }, 100);
-}
-
-function kirimPengingatFromModal() {
-    const penyewa = document.getElementById('detail-tagihan-penyewa').value;
-    alert('Pengingat pembayaran telah dikirim ke ' + penyewa);
-    closeModal('modal-detail-tagihan');
-}
+})();
 </script>
 @endpush

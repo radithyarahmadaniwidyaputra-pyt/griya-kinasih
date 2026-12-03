@@ -14,12 +14,12 @@
 <div class="galeri-detail-panel">
     <div class="galeri-hapus-layout">
         <div class="galeri-hapus-img">
-            <img src="{{ asset('storage/' . $photo->image) }}" alt="{{ $photo->title }}">
+            <img src="{{ asset('storage/' . $photo->image_path) }}" alt="{{ $photo->title }}">
         </div>
         <div class="galeri-hapus-info">
             <h2 class="galeri-detail-title">Hapus foto &ldquo;{{ $photo->title }}&rdquo;?</h2>
             <p class="galeri-detail-desc">Foto akan dihapus dari galeri admin. Tindakan ini tidak dapat dibatalkan.</p>
-            @if($photo->status === 'published')
+            @if($photo->is_active)
             <p class="galeri-hapus-warning published">Foto yang dihapus tidak akan ditampilkan lagi pada galeri website.</p>
             @else
             <p class="galeri-hapus-warning draft">Status: Draf &middot; Foto ini tidak ditampilkan kepada pengunjung.</p>

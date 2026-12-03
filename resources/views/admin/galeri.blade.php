@@ -27,13 +27,13 @@
         @forelse($photos as $photo)
         <div class="galeri-card">
             <div class="galeri-card-img">
-                <img src="{{ asset('storage/' . $photo->image) }}" alt="{{ $photo->title }}">
+                <img src="{{ asset('storage/' . $photo->image_path) }}" alt="{{ $photo->title }}">
             </div>
             <div class="galeri-card-body">
                 <div class="galeri-card-title">{{ $photo->title }}</div>
-                <div class="galeri-card-desc">{{ $photo->desc }}</div>
+                <div class="galeri-card-desc">{{ $photo->caption }}</div>
                 <div class="galeri-card-date">Ditambahkan {{ $photo->created_at->translatedFormat('d F Y') }}</div>
-                @if($photo->status === 'published')
+                @if($photo->is_active)
                 <div class="galeri-card-status published">Dipublikasikan</div>
                 @else
                 <div class="galeri-card-status draft">Draf &middot; Tidak tampil di website</div>

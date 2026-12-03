@@ -14,13 +14,13 @@
 <div class="galeri-detail-panel">
     <div class="galeri-detail-layout">
         <div class="galeri-detail-img">
-            <img src="{{ asset('storage/' . $photo->image) }}" alt="{{ $photo->title }}">
+            <img src="{{ asset('storage/' . $photo->image_path) }}" alt="{{ $photo->title }}">
         </div>
         <div class="galeri-detail-info">
             <h2 class="galeri-detail-title">{{ $photo->title }}</h2>
-            <p class="galeri-detail-desc">{{ $photo->desc ?: '-' }}</p>
+            <p class="galeri-detail-desc">{{ $photo->caption ?: '-' }}</p>
             <p class="galeri-detail-date">Ditambahkan {{ $photo->created_at->translatedFormat('d F Y') }}</p>
-            @if($photo->status === 'published')
+            @if($photo->is_active)
             <p class="galeri-detail-status published"><strong>Dipublikasikan</strong> &middot; Tampil di website</p>
             @else
             <p class="galeri-detail-status draft"><strong>Draf</strong> &middot; Tidak tampil di website</p>

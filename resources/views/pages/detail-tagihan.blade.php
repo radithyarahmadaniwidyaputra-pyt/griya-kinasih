@@ -1,130 +1,163 @@
 @extends('layouts.app')
 @section('title', 'Detail Tagihan - Griya Kinasih')
 
-@php
-    $isLunas = request()->get('status') === 'lunas';
-@endphp
-
 @section('page-header')
     <div class="breadcrumb">
         <a href="{{ route('profil') }}">Profil</a><span>/</span>
         <a href="{{ route('sewaan') }}">Sewaan Saya</a><span>/</span>
-        <span>Tagihan</span>
+        <span>Detail Tagihan</span>
     </div>
     <h1>Detail Tagihan</h1>
-    <p>Tagihan sewa Kos Tipe A untuk periode Oktober 2026.</p>
+    <p id="gk-dt-subtitle">Memuat rincian tagihan...</p>
 @endsection
 
 @section('content')
-<section style="max-width:1220px;margin:0 auto;padding:30px 20px 64px">
-
-    {{-- Nav row --}}
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:22px">
-        <a href="{{ route('sewaan') }}" class="btn-outline" style="height:38px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;gap:6px">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-            Sewaan Saya
-        </a>
-        @if($isLunas)
-            <span style="font-size:13px;color:#1f653e;font-weight:600">Lunas &nbsp;·&nbsp; <span style="font-weight:400;color:#475467">Pembayaran diterima</span></span>
-        @else
-            <span style="font-size:13px;color:#b64426;font-weight:600">Belum Lunas &nbsp;·&nbsp; <span style="font-weight:400;color:#475467">Jatuh tempo 1 Oktober 2026</span></span>
-        @endif
+<section id="gk-page-detail-tagihan" data-bill-id="{{ $id }}" style="max-width:1220px;margin:0 auto;padding:30px 20px 64px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px">
+        <a href="{{ route('sewaan') }}" class="btn-soft" style="text-decoration:none;display:inline-flex;align-items:center">&larr; Sewaan Saya</a>
+        <span id="gk-dt-badge" class="badge badge-lg">-</span>
     </div>
 
     <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
-
-        {{-- LEFT --}}
-        <div style="flex:1 1 520px;min-width:0;display:flex;flex-direction:column;gap:18px">
-
-            {{-- Informasi Tagihan --}}
-            <div class="detail-card" style="padding:22px 22px">
+        <div style="flex:1 1 540px;min-width:0;display:flex;flex-direction:column;gap:18px">
+            <div class="detail-card" style="padding:22px">
                 <div style="font-size:16px;font-weight:600;color:#182230">Informasi Tagihan</div>
-                <div style="margin-top:14px">
-                    <div class="detail-row"><span>Nomor tagihan</span><strong>INV-202610-005</strong></div>
-                    <div class="detail-row"><span>Nama penyewa</span><strong>Hanivia</strong></div>
-                    <div class="detail-row"><span>Properti</span><strong>Kos Tipe A &nbsp;–&nbsp; Kos</strong></div>
-                    <div class="detail-row"><span>ID sewaan</span><strong>BK-20260828-005</strong></div>
-                    <div class="detail-row"><span>Periode tagihan</span><strong>1–31 Oktober 2026</strong></div>
-                    <div class="detail-row"><span>Tanggal penerbitan</span><strong>25 September 2026</strong></div>
-                    <div class="detail-row"><span>Tanggal jatuh tempo</span><strong>1 Oktober 2026</strong></div>
-                    <div class="detail-row"><span>Status pembayaran</span><strong>{{ $isLunas ? 'Lunas' : 'Belum Lunas' }}</strong></div>
-                    @if($isLunas)
-                        <div class="detail-row" style="border-bottom:none"><span>Tanggal pembayaran</span><strong>28 September 2026, 10.25 WIB</strong></div>
-                    @endif
+                <div style="margin-top:12px">
+                    <div class="detail-row"><span>Nomor Tagihan</span><strong id="gk-dt-id">{{ $id }}</strong></div>
+                    <div class="detail-row"><span>ID Sewaan</span><strong id="gk-dt-rental">-</strong></div>
+                    <div class="detail-row"><span>Properti</span><strong id="gk-dt-prop">-</strong></div>
+                    <div class="detail-row"><span>Periode Sewa</span><strong id="gk-dt-period">-</strong></div>
+                    <div class="detail-row"><span>Jatuh Tempo</span><strong id="gk-dt-due">-</strong></div>
+                    <div class="detail-row" style="border-bottom:none"><span>Total Tagihan</span><strong id="gk-dt-amount" class="text-kos" style="font-size:18px;font-weight:700">-</strong></div>
                 </div>
-                @if($isLunas)
-                    <div class="info-box info-box-green" style="margin-top:16px">
-                        <h4>Tagihan sudah dibayar</h4>
-                        <p>Pembayaran tersimpan dalam riwayat. Tagihan ini tidak dapat dibayar kembali.</p>
-                    </div>
-                    <a href="{{ route('detail-pembayaran') }}" class="btn-primary" style="margin-top:16px;text-decoration:none;display:inline-flex;align-items:center;height:40px;font-size:13px">Lihat Pembayaran</a>
-                @else
-                    <div class="info-box info-box-green" style="margin-top:16px">
-                        <h4>Tagihan telah diterbitkan</h4>
-                        <p>Periksa rincian tagihan, lalu lanjutkan melalui metode pembayaran yang sudah tersedia.</p>
-                    </div>
-                    <a href="{{ route('tagihan-bayar', 'INV-202610-005') }}" class="btn-primary" style="margin-top:16px;text-decoration:none;display:inline-flex;align-items:center;height:40px;font-size:13px">Bayar Tagihan</a>
-                @endif
+                <div id="gk-dt-actions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px"></div>
             </div>
 
-            {{-- Riwayat Pembayaran --}}
-            <div class="detail-card" style="padding:22px 22px">
-                <div style="font-size:16px;font-weight:600;color:#182230">Riwayat Pembayaran</div>
-                <div style="margin-top:14px">
-                    @if($isLunas)
-                        <div class="detail-row" style="font-weight:600;color:#182230">
-                            <span style="font-weight:600;color:#182230">Oktober 2026 &nbsp;·&nbsp; <span style="color:#1f653e">Lunas</span></span>
-                            <strong>Rp1.200.000</strong>
-                        </div>
-                        <div class="detail-row"><span>Nomor pembayaran</span><strong>PAY-20260928-005</strong></div>
-                        <div class="detail-row"><span>Metode pembayaran</span><strong>Pembayaran digital</strong></div>
-                    @endif
-                    <div class="detail-row" style="{{ $isLunas ? '' : '' }}">
-                        <span style="font-weight:600;color:#182230">September 2026 &nbsp;·&nbsp; <span style="color:#1f653e">Lunas</span></span>
-                        <strong>Rp1.200.000</strong>
-                    </div>
-                    <div style="font-size:11px;color:#667085;margin-top:12px">Riwayat pembayaran yang telah selesai tetap tersimpan.</div>
+            <div class="detail-card" style="padding:22px">
+                <div style="font-size:16px;font-weight:600;color:#182230;margin-bottom:12px">Riwayat Pembayaran Tagihan</div>
+                <div id="gk-dt-payments" style="display:flex;flex-direction:column;gap:10px">
+                    <div style="color:#667085;font-size:13px">Memuat riwayat...</div>
                 </div>
-                @if($isLunas)
-                    <div style="margin-top:16px;padding-top:16px;border-top:1px solid #eceef2">
-                        <div style="font-size:13px;font-weight:600;color:#b64426">Tagihan berikutnya belum tersedia</div>
-                        <div style="font-size:12px;color:#667085;margin-top:5px;line-height:1.6">Tagihan November 2026 belum diterbitkan. Anda belum perlu melakukan pembayaran.</div>
-                    </div>
-                @endif
             </div>
-
         </div>
 
-        {{-- RIGHT --}}
-        <div style="flex:0 1 310px;min-width:260px;display:flex;flex-direction:column;gap:16px">
-
-            {{-- Rincian Biaya --}}
-            <div class="detail-card" style="padding:20px 22px">
-                <div style="font-size:15px;font-weight:600;color:#182230;margin-bottom:14px">Rincian Biaya</div>
-                <div class="detail-row"><span>Sewa Oktober 2026</span><strong>Rp1.200.000</strong></div>
-                <div class="detail-row"><span>Biaya tambahan</span><strong>Rp0</strong></div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:10px;margin-top:4px;font-size:12px">
-                    <span style="color:#475467">Total pembayaran</span>
-                    <strong style="font-size:17px;font-weight:700;color:#1f653e">Rp1.200.000</strong>
-                </div>
-                <div style="font-size:11px;color:#667085;margin-top:12px">Biaya sewa bulanan sesuai properti yang Anda sewa.</div>
+        <div style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:15px">
+            <div class="detail-card" style="padding:22px">
+                <div style="font-size:16px;font-weight:600;color:#182230">Ringkasan Properti</div>
+                <div id="gk-dt-img" style="height:150px;border-radius:10px;background:#e8eeea;margin-top:14px"></div>
+                <div id="gk-dt-side-prop" style="font-size:15px;font-weight:600;color:#182230;margin-top:12px">-</div>
+                <div id="gk-dt-side-addr" style="font-size:12px;color:#475467;margin-top:4px">-</div>
+                <div id="gk-dt-side-price" class="text-kos" style="font-size:15px;font-weight:700;margin-top:8px">-</div>
             </div>
-
-            {{-- Ringkasan Properti --}}
-            <div class="detail-card" style="padding:20px 22px">
-                <div style="font-size:15px;font-weight:600;color:#182230;margin-bottom:14px">Ringkasan Properti</div>
-                <div style="height:140px;border-radius:10px;background:#e8eeea"></div>
-                <div style="font-size:15px;font-weight:600;color:#182230;margin-top:12px">Kos Tipe A</div>
-                <div style="font-size:11px;color:#667085;margin-top:4px">Kos · Brebes, Jawa Tengah</div>
-                <div style="font-size:15px;font-weight:700;color:#1f653e;margin-top:6px">Rp1.200.000 / bulan</div>
-                <div class="card-facilities" style="margin-top:8px">
-                    <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4 8 6"/><path d="M17 19v2"/><path d="M2 12h20"/><path d="M7 19v2"/><path d="M9 5 7.621 3.621A2.121 2.121 0 0 0 4 5v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>Kamar mandi</span>
-                    <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>Wi-Fi</span>
-                    <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg>AC</span>
-                </div>
-            </div>
-
         </div>
     </div>
 </section>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    GK.onPage('#gk-page-detail-tagihan', async function (page) {
+        var billId = page.dataset.billId;
+        if (!GK.getToken()) {
+            window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname);
+            return;
+        }
+
+        async function loadBill(allowAutoSync) {
+            var res = await GK.api('/bills/' + encodeURIComponent(billId));
+            if (!res.ok || !res.data) {
+                GK.toast(GK.firstError(res), 'error');
+                window.location.href = '/sewaan';
+                return;
+            }
+            var b = res.data;
+            var payments = b.payments || [];
+            var pendingMidtransPay = payments.find(function (py) {
+                return py.status === 'menunggu' && !py.is_simulated && py.snap_token;
+            });
+
+            if (allowAutoSync && b.status !== 'lunas' && pendingMidtransPay) {
+                var preSync = await GK.api('/payments/' + encodeURIComponent(pendingMidtransPay.id) + '/sync', { method: 'POST' });
+                if (preSync.ok && preSync.data && preSync.data.status === 'berhasil') {
+                    return loadBill(false);
+                }
+            }
+
+            var r = b.rental || {};
+            var p = r.property || {};
+            var bm = GK.billStatusMeta(b.status);
+            var paidPayment = payments.find(function (py) { return py.status === 'berhasil'; });
+
+            document.getElementById('gk-dt-subtitle').textContent = 'Tagihan ' + b.id + ' · ' + (p.name || 'Griya Kinasih');
+            var badge = document.getElementById('gk-dt-badge');
+            badge.textContent = bm.label;
+            badge.style.background = bm.bg;
+            badge.style.color = bm.color;
+
+            document.getElementById('gk-dt-id').textContent = b.id;
+            document.getElementById('gk-dt-rental').textContent = r.id || '-';
+            document.getElementById('gk-dt-prop').textContent = p.name || '-';
+            document.getElementById('gk-dt-period').textContent = GK.shortDate(b.period_start) + ' - ' + GK.shortDate(b.period_end);
+            document.getElementById('gk-dt-due').textContent = GK.date(b.due_date);
+            document.getElementById('gk-dt-amount').textContent = GK.rupiah(b.amount);
+
+            var actEl = document.getElementById('gk-dt-actions');
+            if (b.status === 'lunas' && paidPayment) {
+                actEl.innerHTML = '<a href="/detail-pembayaran/' + encodeURIComponent(paidPayment.id) + '" class="btn-primary" style="text-decoration:none;height:44px;padding:0 18px">Lihat Pembayaran</a>' +
+                    '<a href="/pembayaran/' + encodeURIComponent(paidPayment.id) + '/invoice?format=pdf" class="btn-outline" style="text-decoration:none;height:44px;padding:0 16px;display:inline-flex;align-items:center">Unduh Invoice PDF</a>';
+            } else if (b.status === 'menunggu' || b.status === 'terlambat') {
+                var btns = '<a href="/tagihan/' + encodeURIComponent(b.id) + '/bayar" class="btn-primary" style="text-decoration:none;height:44px;padding:0 18px">Bayar Tagihan</a>';
+                if (pendingMidtransPay) {
+                    btns += '<button type="button" id="gk-dt-sync-btn" class="btn-outline" style="height:44px;padding:0 16px">Cek Status Midtrans</button>';
+                }
+                actEl.innerHTML = btns;
+                var dtSyncBtn = document.getElementById('gk-dt-sync-btn');
+                if (dtSyncBtn && pendingMidtransPay) {
+                    dtSyncBtn.addEventListener('click', async function () {
+                        dtSyncBtn.disabled = true;
+                        dtSyncBtn.textContent = 'Memeriksa...';
+                        var sr = await GK.api('/payments/' + encodeURIComponent(pendingMidtransPay.id) + '/sync', { method: 'POST' });
+                        dtSyncBtn.disabled = false;
+                        dtSyncBtn.textContent = 'Cek Status Midtrans';
+                        if (sr.ok && sr.data) {
+                            GK.toast('Status transaksi: ' + GK.paymentStatusMeta(sr.data.status).label, sr.data.status === 'berhasil' ? 'success' : 'info');
+                            loadBill(false);
+                        } else {
+                            GK.toast(GK.firstError(sr), 'error');
+                        }
+                    });
+                }
+            } else {
+                actEl.innerHTML = '<span style="font-size:13px;color:#667085">Tagihan ini sudah dibatalkan.</span>';
+            }
+
+            var payWrap = document.getElementById('gk-dt-payments');
+            if (!payments.length) {
+                payWrap.innerHTML = '<div style="color:#667085;font-size:13px">Belum ada percobaan pembayaran untuk tagihan ini.</div>';
+            } else {
+                payWrap.innerHTML = payments.map(function (py) {
+                    var pm = GK.paymentStatusMeta(py.status);
+                    return '<div style="border:1px solid #eceef2;border-radius:8px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
+                        '<div><div style="font-size:13px;font-weight:600;color:#182230">' + GK.esc(py.id) + '</div><div style="font-size:11px;color:#667085">' + GK.esc((py.payment_type || 'Midtrans').toUpperCase()) + ' · ' + GK.esc(GK.dateTime(py.created_at)) + '</div></div>' +
+                        '<div style="display:flex;align-items:center;gap:10px"><span class="badge" style="background:' + pm.bg + ';color:' + pm.color + '">' + GK.esc(pm.label) + '</span><a href="/detail-pembayaran/' + encodeURIComponent(py.id) + '" class="btn-outline" style="height:36px;padding:0 12px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Detail</a></div>' +
+                    '</div>';
+                }).join('');
+            }
+
+            document.getElementById('gk-dt-side-prop').textContent = p.name || '-';
+            document.getElementById('gk-dt-side-addr').textContent = p.address || '-';
+            document.getElementById('gk-dt-side-price').textContent = GK.rupiah(p.price) + (p.duration === 'tahunan' ? ' / tahun' : ' / bulan');
+            if (p.images && p.images.length) {
+                var img = document.getElementById('gk-dt-img');
+                img.style.backgroundImage = 'url("' + (p.images[0].image_url || GK.storageUrl(p.images[0].image_path)) + '")';
+                img.style.backgroundSize = 'cover';
+                img.style.backgroundPosition = 'center';
+            }
+        }
+
+        await loadBill(true);
+    });
+})();
+</script>
+@endpush

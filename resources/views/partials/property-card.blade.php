@@ -31,7 +31,7 @@
         @else
             <div class="card-btn-split">
                 <a href="{{ route('properti.detail', $property['slug']) }}" class="card-btn {{ $accent }}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Lihat Detail</a>
-                <a href="{{ route('waiting-list') }}" class="card-btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:#fff;color:#1f653e;border:1px solid #4f8a68">Waiting List</a>
+                <a href="{{ route('waiting-list') }}" class="card-btn card-btn-outline" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Waiting List</a>
             </div>
         @endif
     </div>

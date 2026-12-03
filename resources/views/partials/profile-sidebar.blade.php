@@ -15,16 +15,17 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"></path></svg>
         Waiting List Saya
     </a>
+    <a href="{{ route('detail-pembayaran') }}" class="{{ $active === 'pembayaran' ? 'active' : '' }}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+        Riwayat Pembayaran
+    </a>
     <a href="{{ route('notifikasi') }}" class="{{ $active === 'notifikasi' ? 'active' : '' }}" style="position:relative">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
         Notifikasi
-        <span style="margin-left:auto;min-width:18px;height:18px;border-radius:9px;background:#1f653e;color:#fff;font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 4px">3</span>
+        <span id="gk-sidebar-notif-badge" style="margin-left:auto;min-width:18px;height:18px;border-radius:9px;background:#1f653e;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;padding:0 4px">0</span>
     </a>
-    <form method="POST" action="{{ route('logout') }}" style="margin-top:auto">
-        @csrf
-        <button type="submit" style="width:100%;height:44px;display:flex;align-items:center;gap:5px;padding:0 13px;border-radius:8px;border:none;background:none;color:#344054;font-size:14px;font-family:inherit;cursor:pointer">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" x2="3" y1="12" y2="12"></line></svg>
-            Logout
-        </button>
-    </form>
+    <button type="button" onclick="GK.logout()" style="margin-top:auto;width:100%;height:44px;display:flex;align-items:center;gap:5px;padding:0 13px;border-radius:8px;border:none;background:none;color:#344054;font-size:14px;font-family:inherit;cursor:pointer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" x2="3" y1="12" y2="12"></line></svg>
+        Logout
+    </button>
 </aside>

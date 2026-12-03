@@ -18,7 +18,7 @@
         <div class="galeri-detail-layout">
             <div class="galeri-edit-left">
                 <div class="galeri-detail-img">
-                    <img src="{{ asset('storage/' . $photo->image) }}" alt="{{ $photo->title }}" id="editPreviewImg">
+                    <img src="{{ asset('storage/' . $photo->image_path) }}" alt="{{ $photo->title }}" id="editPreviewImg">
                 </div>
                 <button type="button" class="btn-admin-outline" style="margin-top:12px" onclick="document.getElementById('editFileInput').click()">Ganti Foto</button>
                 <input type="file" name="photo" id="editFileInput" accept="image/jpeg,image/png" style="display:none" onchange="previewEditPhoto(this)">
@@ -36,10 +36,14 @@
                     </div>
                     <div class="galeri-edit-field">
                         <label>Keterangan (opsional)</label>
-                        <input type="text" name="desc" value="{{ old('desc', $photo->desc) }}">
+                        <input type="text" name="caption" value="{{ old('caption', $photo->caption) }}">
+                    </div>
+                    <div class="galeri-edit-field">
+                        <label>Urutan Tampil (angka lebih kecil tampil lebih awal)</label>
+                        <input type="number" name="order" min="0" value="{{ old('order', $photo->order ?? 0) }}" required>
                     </div>
 
-                    @if($photo->status === 'published')
+                    @if($photo->is_active)
                     <p class="galeri-detail-status published" style="margin-top:16px"><strong>Dipublikasikan</strong> &middot; Tampil di website</p>
                     @else
                     <p class="galeri-detail-status draft" style="margin-top:16px"><strong>Status: Draf</strong> &middot; Tidak tampil di website</p>
@@ -48,8 +52,10 @@
                     <div class="galeri-edit-actions">
                         <a href="{{ route('admin.galeri.detail', $photo) }}" class="btn-admin-outline">Batal</a>
                         <button type="submit" class="btn-admin-primary">Simpan Perubahan</button>
-                        @if($photo->status === 'draft')
+                        @if(!$photo->is_active)
                         <button type="submit" name="publish" value="1" class="btn-admin-outline">Publikasikan Foto</button>
+                        @else
+                        <button type="submit" name="publish" value="0" class="btn-admin-outline">Jadikan Draf</button>
                         @endif
                     </div>
                 </div>

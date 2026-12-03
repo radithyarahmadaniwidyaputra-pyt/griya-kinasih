@@ -37,11 +37,19 @@
                     <div id="uploadFields"></div>
                     <div class="galeri-edit-field">
                         <label>Keterangan (opsional)</label>
-                        <input type="text" name="desc" placeholder="Tambahkan keterangan foto">
+                        <input type="text" name="caption" placeholder="Tambahkan keterangan foto">
                     </div>
+                    <div class="galeri-edit-field">
+                        <label>Urutan Tampil (angka lebih kecil tampil lebih awal)</label>
+                        <input type="number" name="order" min="0" value="0">
+                    </div>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#344054;margin-top:12px;cursor:pointer">
+                        <input type="checkbox" name="is_active" value="1" checked>
+                        Langsung publikasikan ke Beranda "Suasana Griya Kinasih"
+                    </label>
                     <div class="galeri-edit-actions">
                         <a href="{{ route('admin.galeri') }}" class="btn-admin-outline">Batal</a>
-                        <button type="submit" class="btn-admin-primary">Simpan sebagai Draf</button>
+                        <button type="submit" class="btn-admin-primary">Simpan Foto</button>
                     </div>
                 </div>
 
@@ -49,7 +57,7 @@
             </div>
             <div class="galeri-edit-sidebar">
                 <h3 class="galeri-edit-sidebar-title">Publikasi galeri</h3>
-                <p class="galeri-edit-sidebar-desc">Foto baru disimpan sebagai draf dan tidak tampil kepada pengunjung.</p>
+                <p class="galeri-edit-sidebar-desc">Foto yang dipublikasikan langsung tampil pada bagian Galeri Beranda sesuai nomor urutannya.</p>
             </div>
         </div>
     </div>

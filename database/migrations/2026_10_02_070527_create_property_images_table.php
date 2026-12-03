@@ -12,9 +12,10 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('property_images', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('property_id')->constrained('properties')->cascadeOnDelete();
-            $table->string('image');
+            $table->string('id')->primary();
+            $table->string('property_id');
+            $table->foreign('property_id')->references('id')->on('properties')->cascadeOnDelete();
+            $table->string('image_path');
             $table->timestamps();
         });
     }
