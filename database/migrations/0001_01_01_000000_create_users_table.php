@@ -17,9 +17,11 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->string('phone_number', 20)->nullable();
+            $table->timestamp('phone_verified_at')->nullable();
             $table->string('password')->default("-");
             $table->string('role')->default(Role::USER->value);
             $table->string('google_id')->nullable()->unique();
+            $table->string('avatar', 500)->nullable();
             $table->timestamps();
         });
 
