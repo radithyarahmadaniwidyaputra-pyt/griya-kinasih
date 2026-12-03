@@ -67,7 +67,7 @@ class GalleryInvoiceDoublePayGuardTest extends TestCase
             'title' => 'GK Ruko Uji',
             'caption' => 'Jalan Babarsari',
             'image_path' => 'galleries/sample-ruko.jpg',
-            'order' => -1,
+            'order' => 0,
             'is_active' => true,
         ]);
 
