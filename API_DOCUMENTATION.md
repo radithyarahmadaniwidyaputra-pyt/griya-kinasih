@@ -108,7 +108,10 @@ Content-Type: application/json
         "name": "Budi Santoso",
         "email": "budi@gmail.com",
         "phone_number": "081234567890",
+        "phone_verified_at": "2026-11-20T08:05:00.000000Z",
+        "is_whatsapp_verified": true,
         "is_profile_complete": true,
+        "avatar": "https://lh3.googleusercontent.com/...",
         "role": "user",
         "created_at": "2026-11-20T08:00:00.000000Z"
       },
@@ -117,7 +120,7 @@ Content-Type: application/json
     }
   }
   ```
-  *(Catatan FE: Jika `is_profile_complete` bernilai `false` atau `phone_number` bernilai `null`, arahkan user ke form Lengkapi Profil).*
+  *(Catatan FE: Autentikasi hanya menggunakan Google Sign-In. Jika `is_whatsapp_verified` / `is_profile_complete` bernilai `false`, arahkan user ke halaman `/verifikasi-whatsapp` untuk melengkapi nama & verifikasi nomor WhatsApp).*
 
 ### `POST /logout`
 - **Akses:** Auth
@@ -141,6 +144,46 @@ Content-Type: application/json
     "phone_number": "081234567890"
   }
   ```
+
+### `GET /whatsapp-verification/status`
+- **Akses:** Auth
+- **Fungsi:** Mengambil status verifikasi WhatsApp pengguna saat ini beserta sesi verifikasi terakhir (jika ada) dan status koneksi OpenWA.
+
+### `POST /whatsapp-verification/start`
+- **Akses:** Auth
+- **Fungsi:** Memulai sesi verifikasi WhatsApp baru (berlaku 15 menit) dan menghasilkan token unik yang harus dikirim pengguna ke nomor bot OpenWA.
+- **Request Body:**
+  ```json
+  {
+    "name": "Budi Santoso",
+    "phone_number": "081234567890"
+  }
+  ```
+  *(Field `name` bersifat opsional; jika dikirim, nama profil pengguna ikut diperbarui).*
+
+### `POST /whatsapp-verification/check`
+- **Akses:** Auth
+- **Fungsi:** Melakukan pengecekan aktif (*active pull*) ke server OpenWA untuk memverifikasi apakah pesan token dari pengguna sudah masuk tanpa menunggu webhook.
+- **Request Body (opsional):**
+  ```json
+  {
+    "verification_id": "WAV-XXXXX"
+  }
+  ```
+
+### `POST /whatsapp-verification/cancel`
+- **Akses:** Auth
+- **Fungsi:** Membatalkan sesi verifikasi WhatsApp yang masih berstatus `pending`.
+- **Request Body (opsional):**
+  ```json
+  {
+    "verification_id": "WAV-XXXXX"
+  }
+  ```
+
+### `POST /whatsapp/webhook`
+- **Akses:** Public (Dipanggil oleh server OpenWA dengan header `X-API-Key` sesuai konfigurasi).
+- **Fungsi:** Menerima pesan masuk dari OpenWA untuk memproses verifikasi nomor WhatsApp pengguna secara realtime.
 
 ---
 
@@ -402,6 +445,22 @@ Content-Type: application/json
 ### `GET /payments/{id}`
 - **Akses:** Auth
 - **Fungsi:** Mengambil status transaksi pembayaran terkini.
+
+### `POST /payments/{id}/sync`
+- **Akses:** Auth (Penyewa terkait / Admin)
+- **Fungsi:** Menyinkronkan status transaksi pembayaran secara manual dengan API Midtrans (berguna saat webhook belum masuk atau user baru kembali dari popup Snap).
+
+### `POST /payments/{id}/simulate`
+- **Akses:** Auth (Penyewa terkait / Admin — **khusus environment `local` / `testing`** saat `MIDTRANS_SERVER_KEY` kosong).
+- **Fungsi:** Mensimulasikan hasil pembayaran secara lokal tanpa Midtrans. Mengembalikan `403` di production/saat Server Key aktif, dan `409` jika tagihan sudah lunas.
+- **Request Body:**
+  ```json
+  {
+    "outcome": "success",
+    "payment_type": "qris"
+  }
+  ```
+  *(Nilai `outcome`: `success`, `failed`, `expired`; `payment_type` opsional).*
 
 ### `GET /payments/{id}/invoice`
 - **Akses:** Auth (Penyewa terkait / Admin)
