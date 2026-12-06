@@ -43,7 +43,10 @@ class AuthController extends Controller
             if ($user->google_id !== $payload['sub']) {
                 $updates['google_id'] = $payload['sub'];
             }
-            if ($avatarUrl !== null && $user->avatar !== $avatarUrl) {
+            $hasCustomLocalAvatar = !empty($user->avatar)
+                && !str_starts_with($user->avatar, 'http://')
+                && !str_starts_with($user->avatar, 'https://');
+            if ($avatarUrl !== null && !$hasCustomLocalAvatar && $user->avatar !== $avatarUrl) {
                 $updates['avatar'] = $avatarUrl;
             }
             if (!empty($updates)) {
@@ -75,17 +78,27 @@ class AuthController extends Controller
 
     protected function verifyGoogleIdToken(string $token): ?array
     {
-        try {
-            $client = new GoogleClient([
-                'client_id' => config('services.google.client_id'),
-            ]);
+        $candidateClientIds = array_values(array_unique(array_filter([
+            config('services.google.client_id'),
+            config('services.google.android_client_id'),
+        ])));
 
-            $payload = $client->verifyIdToken($token);
+        foreach ($candidateClientIds as $clientId) {
+            try {
+                $client = new GoogleClient([
+                    'client_id' => $clientId,
+                ]);
 
-            return is_array($payload) ? $payload : null;
-        } catch (\Throwable $e) {
-            return null;
+                $payload = $client->verifyIdToken($token);
+                if (is_array($payload)) {
+                    return $payload;
+                }
+            } catch (\Throwable $e) {
+                continue;
+            }
         }
+
+        return null;
     }
 
     public function logout(Request $request)

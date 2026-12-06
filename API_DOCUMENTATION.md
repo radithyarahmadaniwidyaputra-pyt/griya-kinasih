@@ -1,16 +1,18 @@
 # Griya Kinasih - API Documentation
 
-Dokumentasi resmi seluruh endpoint API backend aplikasi properti & sewa Griya Kinasih. Digunakan sebagai panduan integrasi tim Frontend (FE), QA/Testing, dan Backend (BE).
+Dokumentasi resmi seluruh endpoint REST API backend Sistem Informasi Penyewaan dan Pembayaran Properti **Griya Kinasih** (Jl. MT Haryono, RT.09/RW.02, Kaumanbaru, Kecamatan Brebes, Kabupaten Brebes, Jawa Tengah 52212). Digunakan sebagai panduan integrasi tim Frontend (FE), QA/Testing, dan Backend (BE).
 
 ---
 
 ## 1. Konvensi & Spesifikasi Umum
 
-### Base URL
-`/api`
+### Base URL & DBMS
+- **Base Prefix:** `/api`
+- **DBMS Utama:** MySQL / MariaDB (`InnoDB`, 15 tabel domain dengan Primary Key `VARCHAR` berprefiks; SQLite hanya digunakan opsional pada pengembangan lokal).
+- **Kanal Notifikasi:** Notifikasi Sistem In-App (`system_notifications` pada lonceng navbar & halaman `/notifikasi`) + **Bot WhatsApp otomatis via OpenWA** (`WhatsAppChannel`). Sistem tidak menggunakan notifikasi Email/Gmail.
 
 ### Authentication & Request Headers
-Kecuali endpoint bertanda **`Akses: Public`**, seluruh request wajib menyertakan header autentikasi token Sanctum:
+Kecuali endpoint bertanda **`Akses: Public`**, seluruh request wajib menyertakan header autentikasi token Laravel Sanctum:
 
 ```http
 Authorization: Bearer <access_token>
@@ -66,16 +68,17 @@ Content-Type: application/json
 **C. Validation Error Response (422):**
 ```json
 {
-  "message": "The start date field is required.",
+  "success": false,
+  "message": "Nomor WhatsApp wajib diisi.",
   "errors": {
-    "start_date": [
-      "The start date field is required."
+    "phone_number": [
+      "Nomor WhatsApp wajib diisi."
     ]
   }
 }
 ```
 
-**D. Error Response Lainnya (400 / 401 / 403 / 404 / 500):**
+**D. Error Response Lainnya (400 / 401 / 403 / 404 / 409 / 500):**
 ```json
 {
   "success": false,
@@ -86,11 +89,11 @@ Content-Type: application/json
 
 ---
 
-## 2. Authentication
+## 2. Authentication (Google SSO 100% Tanpa Password)
 
 ### `POST /auth/google`
 - **Akses:** Public
-- **Fungsi:** Login atau register otomatis menggunakan ID Token dari Google Sign-In.
+- **Fungsi:** Login atau registrasi otomatis menggunakan ID Token Google OAuth 2.0 (`email_verified = true`).
 - **Request Body:**
   ```json
   {
@@ -104,20 +107,22 @@ Content-Type: application/json
     "message": "Autentikasi berhasil.",
     "data": {
       "user": {
-        "id": "USERS-XXXXX",
+        "id": "USERS-XXXXXXXXXXXX",
         "name": "Budi Santoso",
         "email": "budi@gmail.com",
+        "avatar": "https://lh3.googleusercontent.com/...",
         "phone_number": "081234567890",
-        "is_profile_complete": true,
+        "phone_verified_at": "2026-12-01T08:05:00.000000Z",
+        "is_whatsapp_verified": true,
         "role": "user",
-        "created_at": "2026-11-20T08:00:00.000000Z"
+        "created_at": "2026-12-01T08:00:00.000000Z"
       },
       "token": "1|sanctum_plain_text_token_string",
       "token_type": "Bearer"
     }
   }
   ```
-  *(Catatan FE: Jika `is_profile_complete` bernilai `false` atau `phone_number` bernilai `null`, arahkan user ke form Lengkapi Profil).*
+  *(Catatan FE: Jika user ber-role `user` memiliki `is_whatsapp_verified = false`, arahkan ke halaman `/verifikasi-whatsapp` untuk verifikasi token OpenWA sebelum melakukan booking).*
 
 ### `POST /logout`
 - **Akses:** Auth
@@ -125,15 +130,30 @@ Content-Type: application/json
 
 ---
 
-## 3. Profile Management
+## 3. Profile & Verifikasi WhatsApp (OpenWA)
 
 ### `GET /profile`
 - **Akses:** Auth
-- **Fungsi:** Mengambil data profil pengguna yang sedang login.
+- **Fungsi:** Mengambil data profil pengguna yang sedang login beserta status `is_whatsapp_verified`.
 
 ### `PATCH /profile`
 - **Akses:** Auth
-- **Fungsi:** Mengubah nama atau melengkapi nomor telepon WhatsApp penyewa.
+- **Fungsi:** Mengubah `name` pengguna pada halaman Edit Profil (pada UI penyewa, kolom `email` dan `phone_number` bersifat `read-only`; perubahan nomor dilakukan melalui alur Verifikasi WhatsApp OpenWA `/verifikasi-whatsapp?change=1`).
+- **Request Body:**
+  ```json
+  {
+    "name": "Budi Santoso"
+  }
+  ```
+
+### `GET /whatsapp-verification/status`
+- **Akses:** Auth
+- **Fungsi:** Memeriksa status verifikasi WhatsApp pengguna beserta sesi verifikasi terakhir di tabel `whatsapp_verifications` dan status konektivitas server OpenWA.
+
+### `POST /whatsapp-verification/start`
+- **Akses:** Auth
+- **Fungsi:** Memulai sesi verifikasi nomor WhatsApp baru, membatalkan sesi `pending` lama menjadi `superseded`, dan menerbitkan kode token unik `GK-XXXX-XXXX` dengan masa berlaku **15 menit** (`expires_at = now() + 15 minutes`).
+- **Validasi:** `name` minimal 2 karakter, `phone_number` format Indonesia (`08...` / `+628...` 10-13 digit), bukan nomor bot OpenWA sendiri, dan terdaftar di WhatsApp.
 - **Request Body:**
   ```json
   {
@@ -142,210 +162,181 @@ Content-Type: application/json
   }
   ```
 
+### `POST /whatsapp-verification/check`
+- **Akses:** Auth
+- **Fungsi:** Memeriksa apakah pesan verifikasi berisi token `GK-XXXX-XXXX` dari nomor pengguna sudah diterima oleh Bot OpenWA (mendukung *polling* otomatis tiap 8 detik ke REST API OpenWA v5 `@c.us` / `@lid` selain webhook).
+- **Request Body:**
+  ```json
+  {
+    "verification_id": "WAV-XXXXXXXXXXXX"
+  }
+  ```
+
+### `POST /whatsapp-verification/cancel`
+- **Akses:** Auth
+- **Fungsi:** Membatalkan sesi verifikasi `pending` saat pengguna menekan tombol *Ubah Nomor WhatsApp*.
+
+### `POST /whatsapp/webhook`
+- **Akses:** Public (Dipanggil otomatis oleh server OpenWA saat pesan masuk diterima).
+- **Fungsi:** Mencocokkan nomor pengirim dan kode token `GK-XXXX-XXXX` pada pesan masuk WhatsApp, lalu menandai `whatsapp_verifications.status = verified` serta mengisi `users.phone_number` dan `users.phone_verified_at`.
+
 ---
 
-## 4. Properties (Katalog & Detail Kamar/Ruko)
+## 4. Properties (Katalog & Detail Kos/Ruko)
 
 ### `GET /properties`
-- **Akses:** Public (Bisa diakses tanpa login untuk katalog Landing Page).
+- **Akses:** Public
 - **Fungsi:** Mengambil daftar properti Griya Kinasih.
 - **Query Params:**
-  - `search` (string opsional): Pencarian berdasarkan nama atau alamat kamar.
-  - `type` (string opsional): Filter tipe properti: `kos` atau `ruko`.
-  - `status` (string opsional): Filter status: `tersedia`, `penuh`, `perlu_pemeriksaan`.
-  - `sort_price` (string opsional): Urutan harga: `asc` (termurah) atau `desc` (termahal).
-  - `page` & `per_page` (integer opsional, default 10).
+  - `search`: Pencarian berdasarkan nama atau alamat properti.
+  - `type`: Filter tipe properti (`kos` atau `ruko`).
+  - `status`: Filter status (`tersedia`, `penuh`, `perlu_pemeriksaan`).
+  - `sort_price`: Urutan harga (`asc` termurah atau `desc` termahal).
+  - `page` & `per_page` (default 10).
 
 ### `GET /properties/{id}`
 - **Akses:** Public
-- **Fungsi:** Mengambil detail lengkap satu properti beserta relasi foto (`images`), fasilitas (`facilities`), dan ulasan teratas (`reviews`).
+- **Fungsi:** Mengambil detail lengkap satu properti beserta relasi foto (`images`), fasilitas (`facilities`), `available_units`, dan ulasan (`reviews`).
 
 ### `GET /properties/{id}/reviews`
 - **Akses:** Public
-- **Fungsi:** Mengambil daftar ulasan dan rating khusus untuk properti tersebut.
+- **Fungsi:** Mengambil daftar ulasan dan rating untuk properti tersebut (digunakan juga pada halaman `/properti/{slug}/review`).
 - **Query Params:** `rating` (1-5), `page`, `per_page`.
 
 ### `POST /properties`
 - **Akses:** Admin
-- **Request (Multipart/Form-Data):**
+- **Request (`multipart/form-data`):**
   - `name`: string (required)
   - `type`: `kos` atau `ruko` (required)
   - `address`: string (required)
-  - `description`: string (required)
+  - `description`: string (nullable)
   - `price`: numeric (required)
-  - `unit`: integer (required, total kapasitas kamar)
+  - `unit`: integer (kapasitas total unit)
   - `duration`: `bulanan` (kos) atau `tahunan` (ruko)
-  - `facilities[]`: array of facility ID
-  - `images[]`: array file gambar (maks 2MB per file, format jpg/png/webp)
+  - `status`: `tersedia`, `penuh`, atau `perlu_pemeriksaan`
+  - `facilities[]`: array ID fasilitas (`FACILITIES-...`)
+  - `images[]`: array file gambar (`jpg`, `jpeg`, `png`, `webp`, maks. `2048 KB` per file)
 
 ### `PATCH /properties/{id}`
 - **Akses:** Admin
-- **Fungsi:** Mengubah data properti, foto, fasilitas, atau status kamar (misalnya mengembalikan status kamar dari `perlu_pemeriksaan` menjadi `tersedia` setelah dilakukan perbaikan/inspeksi fisik pasca penghentian sewa).
+- **Fungsi:** Mengubah data properti, foto, fasilitas, atau mengembalikan status unit dari `perlu_pemeriksaan` menjadi `tersedia` pasca inspeksi fisik Stop Sewaan.
 - **Format Request:**
-  - **Opsi 1 — Update Status / Teks Saja (JSON):**
-    Kirim langsung sebagai HTTP `PATCH` dengan header `Content-Type: application/json`:
-    ```json
-    {
-      "status": "tersedia"
-    }
-    ```
-    *(Pilihan status: `tersedia`, `penuh`, `perlu_pemeriksaan`). Anda juga dapat menyertakan field teks/angka lainnya seperti `name`, `price`, `description`, `unit`, dll.*
-  - **Opsi 2 — Update Disertai Upload / Hapus Foto (Multipart/Form-Data):**
-    Kirim sebagai HTTP `POST` dengan menyertakan parameter `_method: "PATCH"` di form-data:
-    - `status`: string opsional (`tersedia`, `penuh`, `perlu_pemeriksaan`)
-    - `name`, `type`, `address`, `description`, `price`, `unit`, `duration`
-    - `facilities[]`: array of facility ID
-    - `images[]`: array file foto baru (maks 2MB per file, format jpg/png/webp)
-    - `deleted_images[]`: array ID gambar lama yang ingin dihapus
-- **Alur Pemulihan Kamar Pasca-Terminate:**
-  Saat Admin melakukan *terminate* sewaan (`POST /rentals/{id}/terminate` dengan `inspect_unit: true`), sistem otomatis mengubah status properti menjadi `perlu_pemeriksaan`. Setelah petugas kos selesai membersihkan atau menginspeksi kamar, Admin cukup mengirimkan `PATCH /properties/{id}` dengan `{ "status": "tersedia" }` agar kamar kembali aktif di katalog pencarian dan dapat dipesan oleh calon penyewa.
+  - **Opsi 1 - Update Status / Teks Saja (JSON):** Kirim sebagai HTTP `PATCH` JSON (`{ "status": "tersedia" }`).
+  - **Opsi 2 - Update Disertai Upload / Hapus Foto (`multipart/form-data`):** Kirim sebagai HTTP `POST` dengan `_method: "PATCH"`, `images[]`, dan `deleted_images[]`.
 
 ### `DELETE /properties/{id}`
 - **Akses:** Admin
-- **Fungsi:** Menghapus data properti beserta file foto fisiknya dari storage.
+- **Fungsi:** Menghapus data properti beserta berkas fotonya (terlindungi constraint `restrictOnDelete` apabila sudah memiliki riwayat `rentals`).
 
 ---
 
-## 5. Facilities (Fasilitas)
+## 5. Facilities (Master Fasilitas)
 
 ### `GET /facilities` & `GET /facilities/{id}`
 - **Akses:** Public
-- **Fungsi:** Daftar fasilitas properti (WiFi, AC, Kamar Mandi Dalam, Parkir, dll).
+- **Fungsi:** Mengambil daftar master fasilitas (`Wi-Fi`, `AC`, `Kamar Mandi Dalam`, `Kasur`, `Lemari`, `Parkir Motor`, `Parkir Mobil`, `Dapur Bersama`, `CCTV 24 Jam`, `Listrik Token`, dll.).
 
 ### `POST /facilities`, `PATCH /facilities/{id}`, `DELETE /facilities/{id}`
 - **Akses:** Admin
-- **Request Body (POST & PATCH):**
+- **Request Body:**
   ```json
   {
-    "name": "WiFi High Speed 100 Mbps",
-    "icon": "wifi"
+    "name": "Wi-Fi"
   }
   ```
 
 ---
 
-## 6. Galleries (Galeri Foto Properti)
+## 6. Galleries (Galeri Foto Suasana Beranda)
 
 ### `GET /galleries` & `GET /galleries/{id}`
 - **Akses:** Public
-- **Fungsi:** Menampilkan foto-foto suasana kos, fasilitas bersama, dan lingkungan.
-- **Perilaku:** Pengunjung umum/Guest otomatis hanya mendapatkan galeri yang aktif (`is_active = true`). Jika diakses oleh Admin dengan Bearer token, seluruh galeri (termasuk non-aktif) akan ditampilkan.
-- **Query Params:** `search`, `page`, `per_page`.
+- **Fungsi:** Menampilkan koleksi foto *Suasana Griya Kinasih* di halaman Beranda (pengunjung publik hanya menerima item `is_active = true` terurut berdasarkan `order`).
 
-### `POST /galleries`
+### `POST /galleries`, `PATCH /galleries/{id}`, `DELETE /galleries/{id}`
 - **Akses:** Admin
-- **Request (Multipart/Form-Data):**
-  - `title`: string (required)
-  - `caption`: string (opsional)
-  - `image`: file gambar (required, maks 2MB, format jpg/png/webp)
-  - `order`: integer (opsional, urutan tampil)
-  - `is_active`: boolean (opsional, default true)
-
-### `PATCH /galleries/{id}`
-- **Akses:** Admin
-- **Request (Multipart/Form-Data):** Gunakan HTTP `POST` dengan `_method: "PATCH"` jika mengunggah file `image` baru.
-
-### `DELETE /galleries/{id}`
-- **Akses:** Admin
-- **Fungsi:** Menghapus foto galeri dari database dan file storage fisik.
+- **Field (`multipart/form-data`):** `title` (nullable), `caption` (nullable), `image` (wajib saat tambah, maks. 2 MB `jpg/jpeg/png/webp`), `order` (integer), `is_active` (boolean).
 
 ---
 
-## 7. Rentals (Pengajuan & Manajemen Sewa)
+## 7. Rentals (Booking, Manajemen Sewa, & Stop Sewaan)
 
-### `GET /rentals`
-- **Akses:** Auth (Penyewa hanya melihat miliknya; Admin melihat seluruh data penyewa).
-- **Query Params:** `status`, `search`, `page`, `per_page`.
+### `GET /rentals` & `GET /rentals/{id}`
+- **Akses:** Auth (Penyewa melihat miliknya; Admin melihat seluruh penyewa).
+- **Query Params:** `status` (`pembayaran`, `menunggu`, `aktif`, `selesai`, `batal`, `dihentikan`), `type` (`kos`, `ruko`), `search`, `page`, `per_page`.
+  *(Catatan Label UI: `pembayaran` = Menunggu Pembayaran, `menunggu` = Akan Aktif).*
 
 ### `POST /rentals`
-- **Akses:** Auth (Penyewa)
-- **Fungsi:** Mengajukan sewa kamar/ruko baru.
-- **Aturan Validasi Bisnis:**
-  - `start_date`: Minimal hari ini dan maksimal H+7 (`today` s/d `today+7days`).
-  - `duration_count`:
-    - Properti Kos (durasi bulanan): Minimal 1 bulan, maksimal 6 bulan.
-    - Properti Ruko (durasi tahunan): Minimal 1 tahun, maksimal 5 tahun.
+- **Akses:** Auth (Penyewa dengan WhatsApp terverifikasi)
+- **Fungsi:** Membuat pemesanan (booking) properti baru dalam `DB::transaction` dengan row-lock (`lockForUpdate`).
+- **Aturan Bisnis:**
+  - `start_date`: Hari ini hingga maksimal **H+7** (`today` s/d `today + 7 hari`).
+  - `duration_count`: **1-6 bulan** untuk Kos (`bulanan`), **1-5 tahun** untuk Ruko (`tahunan`).
+  - `agreed`: Persetujuan ketentuan sewa (`accepted`).
+  - Sistem membuat `Rental` berstatus `pembayaran`, menerbitkan **tagihan periode pertama** (`1 bulan` / `1 tahun`) dengan batas bayar `due_date = now() + 24 jam`, menambah `occupied_unit`, mencatat `SystemNotification` in-app, serta mengirim pesan WhatsApp via OpenWA (`notify_payment`).
 - **Request Body:**
   ```json
   {
-    "property_id": "PROPERTIES-XXXXX",
-    "start_date": "2026-11-25",
-    "duration_count": 3
+    "property_id": "PROPERTIES-XXXXXXXXXXXX",
+    "start_date": "2026-12-05",
+    "duration_count": 3,
+    "agreed": true
   }
   ```
-- **Response (201):** Mengembalikan data rental berstatus `menunggu_pembayaran` dan otomatis membuat tagihan pertama (`Bill`) dengan jatuh tempo 1x24 jam.
-
-### `GET /rentals/{id}`
-- **Akses:** Auth
-- **Fungsi:** Detail penyewaan lengkap beserta data kamar dan tagihan terkait.
 
 ### `PATCH /rentals/{id}/cancel`
-- **Akses:** Auth (Penyewa pemilik pemesanan / Admin)
-- **Fungsi:** Membatalkan pemesanan sewa secara mandiri oleh penyewa saat status masih `menunggu_pembayaran` (`RentalStatus::PAYMENT`), misalnya karena salah input tanggal mulai atau salah durasi sewa, tanpa harus menunggu 24 jam kedaluwarsa otomatis.
-- **Efek Otomatis:**
-  - Status sewa diubah menjadi `dibatalkan` (`RentalStatus::CANCELLED`).
-  - Tagihan pending pertama otomatis dibatalkan (`BillStatus::CANCELLED`).
-  - Unit kamar properti langsung dikembalikan (`occupied_unit` berkurang 1).
-  - Jika ada pendaftar di daftar tunggu (*waiting list*), kamar langsung otomatis ditawarkan ke antrean teratas.
-  - Penyewa menerima konfirmasi pembatalan dan dapat langsung mengajukan sewa baru dengan tanggal/durasi yang benar.
-- **Response (200):** Mengembalikan data rental terupdate dengan status `dibatalkan`.
+- **Akses:** Auth (Penyewa pemilik / Admin)
+- **Fungsi:** Membatalkan booking mandiri selama status masih `pembayaran`. Status rental & tagihan awal berubah menjadi `batal`, `occupied_unit` dikurangi 1, dan jika ada antrean `waiting_lists`, slot otomatis ditawarkan secara FIFO ke pendaftar teratas.
 
 ### `POST /rentals/{id}/generate-next-bill`
-- **Akses:** Auth (Penyewa terkait / Admin)
-- **Fungsi:** Menerbitkan tagihan sewa untuk periode berikutnya secara instan (hanya jika rental aktif dan belum ada tagihan pending).
+- **Akses:** Auth (Penyewa terkait / Admin melalui tombol `+ Tagihan`)
+- **Fungsi:** Menerbitkan tagihan periode berikutnya untuk sewaan berstatus `aktif` apabila tagihan sebelumnya sudah `lunas` dan belum ada tagihan `menunggu`.
 
 ### `POST /rentals/{id}/terminate`
-- **Akses:** Admin
-- **Fungsi:** Menghentikan kontrak sewa secara sepihak oleh admin (misal penyewa melanggar aturan/keluar darurat).
-- **Efek Otomatis:** Status rental diubah menjadi `dihentikan`, tagihan pending dibatalkan, unit kamar dikurangi, dan status properti otomatis diset ke `perlu_pemeriksaan` (maintenance) untuk jadwal inspeksi kamar.
+- **Akses:** Admin (Fitur **Stop Sewaan**)
+- **Fungsi:** Menghentikan sewaan berstatus `aktif`, `menunggu`, atau `pembayaran` dengan alasan wajib **minimal 5 karakter** (`reason`).
+- **Efek Otomatis:** Status rental berubah menjadi `dihentikan` (`termination_reason` & `terminated_at` tercatat), tagihan `menunggu` dibatalkan (`batal`), `occupied_unit` berkurang 1, status properti diset ke `perlu_pemeriksaan` bila `inspect_unit = true` (default aktif; jika `false` dan slot tersedia maka langsung `tersedia`), tercatat di `activity_logs`, dan dikirimkan notifikasi in-app + WhatsApp OpenWA (`notify_rental_expiry`).
 - **Request Body:**
   ```json
   {
-    "reason": "Penyewa melanggar tata tertib / keluar lebih awal",
+    "reason": "Penyewa mengakhiri masa sewa lebih awal atas kesepakatan bersama",
     "inspect_unit": true
   }
   ```
 
 ---
 
-## 8. Waiting Lists (Antrean Kamar Penuh)
+## 8. Waiting Lists (Antrean Properti Penuh - FIFO Otomatis)
 
 ### `GET /waiting-lists` & `GET /waiting-lists/{id}`
-- **Akses:** Auth (Penyewa melihat antreannya; Admin melihat semua).
+- **Akses:** Auth (Penyewa melihat antreannya; Admin melihat seluruh antrean).
+- **Query Params:** `status` (`menunggu`, `ditawarkan`, `dikonfirmasi`, `kedaluwarsa`, `batal`), `type`, `search`, `page`, `per_page`.
 
 ### `POST /waiting-lists`
 - **Akses:** Auth (Penyewa)
-- **Fungsi:** Mendaftar antrean kamar jika unit properti sedang penuh (`occupied_unit >= unit`).
+- **Fungsi:** Mendaftarkan diri ke antrean unit yang sedang penuh (`occupied_unit >= unit`), mencatat notifikasi in-app, dan mengirim konfirmasi WhatsApp via OpenWA (`notify_waiting_list`).
 
 ### `POST /waiting-lists/{id}/confirm`
-- **Akses:** Auth (Penyewa yang mendapatkan penawaran / status `ditawarkan`).
-- **Fungsi:** Mengonfirmasi tawaran kamar dalam batas 1x24 jam dan langsung menerbitkan tagihan pertama.
+- **Akses:** Auth (Penyewa pemilik antrean berstatus `ditawarkan`)
+- **Fungsi:** Mengonfirmasi penawaran kamar dalam tenggat **1x24 jam** (`confirmation_deadline_at`), memilih `start_date` (hari ini s/d maks. H+7), otomatis menerbitkan `Rental` (`duration_count = 1`, status `pembayaran`) + `Bill` 24 jam, mengubah status waiting list menjadi `dikonfirmasi`, dan mengarahkan ke halaman Pembayaran Midtrans.
 - **Request Body:**
   ```json
   {
-    "start_date": "2026-12-01"
+    "start_date": "2026-12-06"
   }
   ```
 
 ### `PATCH /waiting-lists/{id}/cancel`
-- **Akses:** Auth (Penyewa)
-- **Fungsi:** Membatalkan antrean. Jika dibatalkan saat status `ditawarkan`, penawaran otomatis dialihkan ke antrean orang berikutnya.
+- **Akses:** Auth (Penyewa pemilik / Admin)
+- **Fungsi:** Membatalkan antrean (`batal`). Jika dibatalkan saat status `ditawarkan`, penawaran otomatis dialihkan secara FIFO ke pendaftar `menunggu` berikutnya beserta notifikasi WhatsApp OpenWA.
 
-### `POST /waiting-lists/{id}/notify`
+### `PATCH /waiting-lists/{id}`
 - **Akses:** Admin
-- **Fungsi:** Mengirim pemberitahuan manual ke 1 pendaftar via Email + WhatsApp.
+- **Fungsi:** Memperbarui status entri waiting list melalui modal Detail di panel Admin.
 
-### `POST /waiting-lists/notify-all`
+### `POST /waiting-lists/{id}/notify` & `POST /waiting-lists/notify-all`
 - **Akses:** Admin
-- **Fungsi:** Mengirim broadcast massal ke seluruh pendaftar antrean yang berstatus `menunggu`.
-- **Request Body (Opsional):**
-  ```json
-  {
-    "property_id": "PROPERTIES-XXXXX",
-    "title": "Kabar Ketersediaan Kamar Kos",
-    "message": "Halo, unit kamar yang Anda tunggu akan siap dihuni minggu depan..."
-  }
-  ```
+- **Fungsi:** Mengirim pemberitahuan individu atau broadcast massal kepada pendaftar waiting list melalui **Notifikasi Sistem In-App + WhatsApp (OpenWA)** (`notify_waiting_list`).
 
 ---
 
@@ -353,238 +344,154 @@ Content-Type: application/json
 
 ### `GET /bills` & `GET /bills/{id}`
 - **Akses:** Auth (Penyewa melihat miliknya; Admin melihat semua).
-- **Query Params:** `status` (`menunggu_pembayaran`, `lunas`, `melewati_jatuh_tempo`, `dibatalkan`), `month`, `year`, `search`.
+- **Query Params:** `status` (`menunggu`, `lunas`, `terlambat`, `batal`), `month`, `year`, `search`, `page`, `per_page`.
 
 ### `POST /bills/{id}/remind`
 - **Akses:** Admin
-- **Fungsi:** Mengirimkan pesan pengingat pembayaran tagihan ke penyewa bersangkutan via **Email + WhatsApp**.
+- **Fungsi:** Mengirimkan pengingat pembayaran tagihan yang belum lunas (`menunggu` / `terlambat`) kepada penyewa melalui **Notifikasi Sistem In-App + WhatsApp (OpenWA)** (`notify_bill`).
 
 ---
 
-## 10. Payments (Transaksi & Integrasi Midtrans)
+## 10. Payments (Transaksi Midtrans & Invoice PDF A4)
 
-### `GET /payments`
+### `GET /payments` & `GET /payments/{id}`
 - **Akses:** Auth (Penyewa melihat riwayatnya; Admin melihat seluruh transaksi).
-- **Query Params (Admin Table):**
-  - `search`: Pencarian nama penyewa, nomor telepon, email, ID pembayaran, atau kode tagihan.
-  - `status`: `pending`, `success`, `failed`, `expired`.
-  - `method` / `payment_type`: Filter metode pembayaran (`qris`, `bank_transfer`, `gopay`, `shopeepay`, `cstore`, `credit_card`).
-  - `from_date` & `to_date`: Filter rentang tanggal (`YYYY-MM-DD`).
-  - `page` & `per_page`.
+- **Query Params:** `search`, `status` (`menunggu`, `berhasil`, `gagal`, `kedaluwarsa`, `batal`), `method` / `payment_type` (`qris`, `bank_transfer`, `ewallet`, `credit_card`, `cstore`), `from_date`, `to_date`, `page`, `per_page`.
 
 ### `POST /payments`
 - **Akses:** Auth (Penyewa)
-- **Fungsi:** Membuat transaksi pembayaran baru dan mengenerate token Midtrans Snap.
-- **Alur Pemilihan Metode Bayar:** Frontend hanya perlu mengirimkan `bill_id`. Pengguna akan memilih metode pembayaran (QRIS, BCA VA, GoPay, Indomaret, dll) secara langsung di dalam popup modal Midtrans Snap melalui `snap_token`.
+- **Fungsi:** Membuat atau melanjutkan transaksi pembayaran aktif untuk `bill_id` dengan penguncian baris atomik (`lockForUpdate`) serta membentuk `snap_token` dan `redirect_url` Midtrans Snap (opsi terpadu **"Semua Metode Midtrans"**: Virtual Account, QRIS, E-Wallet, Kartu Kredit, dan kanal Midtrans lainnya). Jika `MIDTRANS_SERVER_KEY` kosong di lingkungan `local`/`testing`, otomatis berjalan dalam mode `local_simulation`.
 - **Request Body:**
   ```json
   {
-    "bill_id": "BILLS-XXXXX"
-  }
-  ```
-- **Response (201):**
-  ```json
-  {
-    "success": true,
-    "message": "Transaksi pembayaran berhasil dibuat.",
-    "data": {
-      "id": "PAYMENTS-XXXXX",
-      "bill_id": "BILLS-XXXXX",
-      "amount": 1200000,
-      "status": "pending",
-      "snap_token": "a1b2c3d4-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-      "redirect_url": "https://app.sandbox.midtrans.com/snap/v4/redirection/...",
-      "created_at": "2026-11-20T08:30:00.000000Z"
-    }
+    "bill_id": "BILLS-XXXXXXXXXXXX"
   }
   ```
 
-### `GET /payments/{id}`
+### `POST /payments/{id}/sync`
 - **Akses:** Auth
-- **Fungsi:** Mengambil status transaksi pembayaran terkini.
+- **Fungsi:** Menyinkronkan status transaksi langsung ke Midtrans API ketika pengguna menutup/menyelesaikan jendela Snap sebelum webhook tiba.
+
+### `POST /payments/{id}/simulate`
+- **Akses:** Auth (Khusus lingkungan `local` / `testing` pada transaksi `local_simulation`)
+- **Fungsi:** Mensimulasikan hasil transaksi Sandbox lokal (`success`, `failed`, atau `expired`).
+
+### `POST /payments/webhook`
+- **Akses:** Public (Server Midtrans)
+- **Fungsi:** Memverifikasi `signature_key` SHA-512 secara idempoten, memperbarui status `payments` (`berhasil` / `gagal` / `kedaluwarsa` / `batal`), mengubah `bills` menjadi `lunas` dan `rentals` menjadi `aktif` (jika `start_date <= today`) atau `menunggu` (*Akan Aktif*), serta mengirimkan notifikasi in-app + WhatsApp OpenWA (`notify_payment`).
 
 ### `GET /payments/{id}/invoice`
 - **Akses:** Auth (Penyewa terkait / Admin)
-- **Fungsi:** Menampilkan bukti pembayaran resmi format A4.
-- **Download PDF:** Tambahkan query `?format=pdf` untuk mengunduh dokumen langsung sebagai file fisik PDF.
+- **Fungsi:** Menampilkan pratinjau bukti pembayaran berformat kertas A4; tambahkan `?format=pdf` untuk mengunduh berkas PDF melalui DOMPDF.
 
 ### `GET /payments/export/csv`
 - **Akses:** Admin
-- **Fungsi:** Mengunduh seluruh rekap riwayat pembayaran dalam format CSV spreadsheet. Mendukung filter `status`, `from_date`, `to_date`.
-
-### `POST /payments/webhook`
-- **Akses:** Public (Dipanggil secara otomatis oleh server Midtrans).
-- **Fungsi:** Memperbarui status pembayaran secara realtime saat transaksi berhasil/kedaluwarsa.
+- **Fungsi:** Mengunduh rekap transaksi pembayaran dalam format CSV UTF-8.
 
 ---
 
-## 11. Property Reviews (Ulasan & Rating)
+## 11. Property Reviews (Rating & Ulasan Properti)
 
 ### `POST /property-reviews`
 - **Akses:** Auth (Penyewa)
-- **Aturan Bisnis:** 1 pengguna hanya boleh memberikan 1 ulasan per properti yang pernah/sedang disewanya (kontrak sewa harus berstatus `aktif` atau `selesai`).
+- **Aturan Bisnis:** Penyewa wajib memiliki minimal 1 sewaan berstatus `selesai` pada properti terkait, dibatasi **1 ulasan per pengguna per properti**, `rating` wajib bulat `1-5`, dan `comment` wajib minimal **3 karakter** (`min:3`, `max:1000`).
 - **Request Body:**
   ```json
   {
-    "property_id": "PROPERTIES-XXXXX",
+    "property_id": "PROPERTIES-XXXXXXXXXXXX",
     "rating": 5,
-    "comment": "Kamar bersih, lingkungan tenang, dan WiFi sangat stabil."
+    "comment": "Kamar bersih, lingkungan tenang, dan Wi-Fi stabil."
   }
   ```
 
-### `PATCH /property-reviews/{id}`
-- **Akses:** Auth (Hanya pemilik ulasan).
-- **Fungsi:** Mengedit ulasan atau mengubah rating.
-
-### `DELETE /property-reviews/{id}`
-- **Akses:** Auth (Pemilik ulasan) ATAU Admin (Moderasi Ulasan).
-- **Fungsi:** Menghapus ulasan. Admin dapat memoderasi dan menghapus ulasan yang mengandung unsur negatif/tidak pantas.
-
 ### `GET /property-reviews` & `GET /property-reviews/statistics`
 - **Akses:** Admin
-- **Fungsi:** Memonitor ulasan masuk dan melihat statistik distribusi rating bintang secara keseluruhan.
+- **Fungsi:** Mengambil daftar ulasan serta 4 KPI moderasi (`total_reviews`, `average_rating`, `five_star_reviews`, dan `below_three_reviews` untuk kartu **Rating < 3 Bintang**) beserta distribusi bintang 1-5.
+
+### `PATCH /property-reviews/{id}` & `DELETE /property-reviews/{id}`
+- **Akses:** Auth (Pemilik ulasan untuk ubah/hapus; Admin untuk hapus moderasi ulasan).
 
 ---
 
-## 12. System Notifications (Notifikasi Sistem)
+## 12. System Notifications (Notifikasi In-App & Broadcast OpenWA)
 
 ### `GET /system-notifications` & `GET /system-notifications/{id}`
-- **Akses:** Auth (Penyewa melihat miliknya dan pengumuman publik; Admin melihat semua).
-- **Query Params:** `is_read` (`true`/`false`), `type`, `search`.
+- **Akses:** Auth (Penyewa menerima notifikasi personal & segmen yang relevan pada lonceng navbar dan halaman `/notifikasi`; Admin melihat seluruh log).
+- **Query Params:** `is_read`, `type`, `target_audience`, `search`, `page`, `per_page`.
 
-### `PATCH /system-notifications/{id}/read`
+### `PATCH /system-notifications/{id}/read` & `PATCH /system-notifications/read-all`
 - **Akses:** Auth
-- **Fungsi:** Menandai 1 notifikasi sebagai telah dibaca (`is_read: true`, `read_at: timestamp`).
+- **Fungsi:** Menandai satu atau seluruh notifikasi milik pengguna sebagai telah dibaca (`is_read = true`, `read_at = now()`).
 
-### `PATCH /system-notifications/read-all`
-- **Akses:** Auth
-- **Fungsi:** Menandai seluruh notifikasi yang belum dibaca milik pengguna menjadi telah dibaca sekaligus.
-
-### `POST /system-notifications`, `PATCH`, `DELETE`
+### `POST /system-notifications`, `PATCH /system-notifications/{id}`, `DELETE /system-notifications/{id}`
 - **Akses:** Admin
-- **Fungsi:** Membuat draft atau mengelola pesan siaran pengumuman.
+- **Fungsi:** Membuat, mengubah, atau menghapus pengumuman sistem (`title`, `message`, `target_audience` wajib diisi: `all`, `active_tenants`, `waiting_list`, `overdue_bills`, atau `single`).
 
 ### `POST /system-notifications/{id}/send`
 - **Akses:** Admin
-- **Fungsi:** Mengirimkan notifikasi massal ke audiens target via **Email + WhatsApp**.
-- **Pilihan Target Audience (`target_audience`):**
-  - `all`: Seluruh user terdaftar di sistem.
-  - `active_tenants`: Khusus penyewa yang masa kontraknya sedang aktif.
-  - `waiting_list`: Seluruh pendaftar di daftar tunggu.
-  - `overdue_bills`: Penyewa yang memiliki tagihan belum lunas / jatuh tempo.
-  - `single`: Ditujukan ke satu penyewa spesifik.
+- **Fungsi:** Mengirimkan broadcast pengumuman ke seluruh nomor WhatsApp terverifikasi pada segmen target melalui **Bot WhatsApp (OpenWA)**.
 
 ---
 
-## 13. Settings (Pengaturan Sistem, Kontak, & Integrasi)
+## 13. Settings (Pengaturan Kontak, Midtrans, & OpenWA - 4 Panel)
 
 ### `GET /settings`
-- **Akses:** Public
-- **Fungsi:** Mengambil informasi kontak pengelola dan konfigurasi sistem.
-- **Perilaku:**
-  - Pengunjung / Guest mendapatkan variabel publik: kontak WhatsApp, email pengelola, alamat fisik, link Google Maps, toggle `payment_gateway_enabled`, dan `midtrans_client_key`.
-  - Admin (dengan Bearer token) mendapatkan seluruh variabel sistem termasuk toggle email notifikasi dan konfigurasi server Open WA.
-- **Query Params:** `group` (opsional: `contact`, `notification`, `payment`, `whatsapp`).
+- **Akses:** Public (Guest hanya menerima item `is_public = true`: informasi kontak Brebes, peta lokasi, status `payment_gateway_enabled`, dan `midtrans_client_key`; Admin menerima seluruh item termasuk 4 toggle notifikasi dan konfigurasi OpenWA).
+- **Query Params:** `group` (`contact`, `notification`, `payment`, `whatsapp`).
 
 ### `PATCH /settings`
 - **Akses:** Admin
-- **Fungsi:** Memperbarui kontak, toggle notifikasi email, status gateway, atau Open WA.
-- **Request Body Contoh:**
+- **Fungsi:** Memperbarui pengaturan pada 4 panel Admin Pengaturan (`/admin/pengaturan`):
   ```json
   {
     "settings": {
-      "contact_phone": "+6281234567890",
+      "contact_name": "Pengelola Griya Kinasih",
       "contact_email": "admin@griyakinasih.com",
-      "contact_address": "Jl. Babarsari No. 12, Depok, Sleman, D.I. Yogyakarta 55281",
+      "contact_phone": "+6281234567890",
+      "contact_address": "Jl. MT Haryono, RT.09/RW.02, Kaumanbaru, Kecamatan Brebes, Kabupaten Brebes, Jawa Tengah 52212",
+      "maps_url": "https://maps.google.com/?q=-6.8778,109.0441",
+      "payment_gateway_enabled": "true",
       "notify_payment": "true",
       "notify_bill": "true",
       "notify_rental_expiry": "true",
       "notify_waiting_list": "true",
-      "payment_gateway_enabled": "true",
       "openwa_url": "http://localhost:8080",
+      "openwa_api_key": "",
+      "openwa_bot_number": "6285133230617",
       "openwa_enabled": "true"
     }
   }
   ```
 
-### `GET /settings/whatsapp-status`
-- **Akses:** Admin
-- **Fungsi:** Memeriksa apakah host server Open WA aktif dan sesi WhatsApp terhubung.
-
-### `POST /settings/whatsapp-test`
-- **Akses:** Admin
-- **Fungsi:** Mengirim pesan uji coba ke nomor WhatsApp tujuan untuk memvalidasi server Open WA.
-- **Request Body:**
-  ```json
-  {
-    "phone_number": "081234567890",
-    "message": "Halo! Pesan uji coba Open WA dari Griya Kinasih."
-  }
-  ```
+### `GET /settings/whatsapp-status` & `POST /settings/whatsapp-test`
+- **Akses:** Admin (Digunakan pada panel Pengaturan dan sub-halaman `/admin/notifikasi/pengguna` **Kanal & Status WhatsApp**).
+- **Fungsi:** Memeriksa status koneksi host server OpenWA beserta status keempat toggle notifikasi, serta mengirim pesan uji coba WhatsApp ke nomor tujuan.
 
 ---
 
-## 14. Reports (Laporan & Dashboard Admin)
+## 14. Reports & Activity Logs (Dashboard, Laporan Keuangan, & Audit)
 
-### `GET /reports/statistics`
+### `GET /reports/statistics`, `GET /reports/annual-summary`, `GET /reports/export/csv`
 - **Akses:** Admin
-- **Fungsi:** Mengambil metrik finansial dan 4 status operasional penting untuk kartu dashboard:
-- **Response (200):**
-  ```json
-  {
-    "success": true,
-    "message": "Data statistik laporan berhasil diambil.",
-    "data": {
-      "this_month_revenue": 15000000,
-      "successful_payments": 12,
-      "active_tenants": 8,
-      "pending_bills": 3,
-      "available_properties": 4,
-      "waiting_list_count": 6,
-      "upcoming_due_bills": 2,
-      "expiring_rentals": 1,
-      "occupied_properties": 6,
-      "total_properties": 10,
-      "total_units": 20,
-      "occupied_units": 14,
-      "occupancy_rate": 70.0,
-      "payment_success_rate": 92.3
-    }
-  }
-  ```
-  *(Keterangan: `available_properties` = jumlah kamar masih ada unit kosong; `waiting_list_count` = antrean menunggu; `upcoming_due_bills` = tagihan jatuh tempo dalam 3 hari; `expiring_rentals` = sewa berakhir dalam 7 hari).*
-
-### `GET /reports/annual-summary`
-- **Akses:** Admin
-- **Fungsi:** Menampilkan grafik pendapatan bulanan Januari - Desember beserta persentase pertumbuhan bulanan.
-- **Query Params:** `year` (misal 2026), `type` (`kos` atau `ruko`).
-
-### `GET /reports/export/csv`
-- **Akses:** Admin
-- **Fungsi:** Mengunduh laporan rekap tahunan dalam file CSV spreadsheet.
-
----
-
-## 15. Activity Logs (Audit Trail Sistem)
+- **Fungsi:** Menyediakan 4 KPI Dashboard, tren pendapatan 6 bulan terakhir (`last_6_months`), rekap tahunan Januari-Desember berdasarkan filter `year` dan `type` (`kos`/`ruko`), serta ekspor laporan CSV UTF-8.
 
 ### `GET /activity-logs`
 - **Akses:** Admin
-- **Fungsi:** Memantau rekaman log kejadian sistem (booking, pembayaran berhasil, pembatalan, pengingat tagihan, moderasi ulasan, dll).
-- **Query Params:** `type` (sewa, pembayaran, antrean, tagihan, properti, ulasan, sistem), `search`, `page`, `per_page`.
+- **Fungsi:** Memantau rekaman jejak aktivitas operasional (`sewa`, `pembayaran`, `antrean`, `tagihan`, `properti`, `ulasan`, `sistem`).
 
 ---
 
-## 16. Scheduled Background Jobs (Otomatisasi Sistem Terjadwal)
+## 15. Scheduled Background Jobs (5 Laravel Cron Scheduler)
 
-Kelima perintah console berikut berjalan secara otomatis melalui Cron Scheduler Laravel (`routes/console.php`):
+Kelima perintah terjadwal berikut dikonfigurasi pada `routes/console.php` (zona waktu WIB):
 
-1. **`bills:generate-recurring` (Harian, pukul 01:00 WIB):**
-   Memeriksa sewaan yang berstatus `aktif`. Apabila tagihan periode sebelumnya lunas dan tanggal hari ini sudah memasuki H-7 sebelum periode baru dimulai, sistem otomatis menerbitkan tagihan bulan baru.
-2. **`bills:check-overdue` (Harian):**
-   Memeriksa tagihan yang melewati batas tanggal jatuh tempo. Tagihan diubah menjadi `melewati_jatuh_tempo`. Jika sewaan masih dalam tahap pembayaran pertama (`menunggu_pembayaran`), kontrak otomatis dibatalkan (`dibatalkan`), unit dikembalikan ke properti, dan tawaran otomatis dilimpahkan ke antrean waiting list berikutnya.
-3. **`rentals:activate-pending` (Harian, pukul 00:01 WIB):**
-   Mengaktifkan sewaan yang sudah lunas (`menunggu_aktif` $\rightarrow$ `aktif`) tepat saat tanggal `start_date` tiba.
-4. **`rentals:complete` (Harian, pukul 00:05 WIB):**
-   Menyelesaikan sewaan yang telah melewati tanggal `end_date` (`aktif` $\rightarrow$ `selesai`), mengosongkan unit kamar, dan mengecek apakah ada pendaftar waiting list yang bisa diberi penawaran.
+1. **`bills:check-overdue` (Harian, pukul 00:00 WIB):**
+   Memeriksa tagihan berstatus `menunggu` yang telah melewati `due_date` dan mengubahnya menjadi `terlambat`. Jika sewaan terkait masih berada pada tahap tagihan awal booking (`pembayaran`), sewaan otomatis diubah menjadi `batal`, `occupied_unit` dikembalikan, slot langsung ditawarkan secara FIFO ke pendaftar `waiting_lists` berikutnya (`ditawarkan` dengan batas 24 jam), dan notifikasi dikirimkan via WhatsApp OpenWA.
+2. **`rentals:activate-pending` (Harian, pukul 00:01 WIB):**
+   Mengaktifkan sewaan yang sudah lunas (`menunggu` / Akan Aktif menjadi `aktif`) saat tanggal `start_date` tiba serta mengirim notifikasi WhatsApp OpenWA.
+3. **`rentals:complete` (Harian, pukul 00:05 WIB):**
+   Menyelesaikan sewaan berstatus `aktif` yang telah melewati `end_date` menjadi `selesai`, mengurangi `occupied_unit`, dan menawarkan slot kosong secara FIFO ke pendaftar `waiting_lists` berikutnya.
+4. **`bills:generate-recurring` (Harian, pukul 01:00 WIB):**
+   Memeriksa sewaan berstatus `aktif` yang tagihan sebelumnya telah `lunas` dan masa kontraknya belum berakhir; apabila memasuki **H-10 (10 hari sebelum akhir periode berjalan)**, sistem otomatis menerbitkan tagihan periode berikutnya beserta notifikasi WhatsApp OpenWA (`notify_bill`).
 5. **`waiting-lists:process-expired` (Setiap 10 Menit):**
-   Memeriksa antrean berstatus `ditawarkan` yang telah melewati batas 1x24 jam konfirmasi. Status diubah menjadi `kedaluwarsa`, dan kamar langsung ditawarkan ke orang berikutnya dalam antrean.
+   Memeriksa antrean berstatus `ditawarkan` yang melewati `confirmation_deadline_at` (1x24 jam), mengubahnya menjadi `kedaluwarsa`, dan mengalihkan penawaran secara FIFO ke antrean `menunggu` berikutnya.

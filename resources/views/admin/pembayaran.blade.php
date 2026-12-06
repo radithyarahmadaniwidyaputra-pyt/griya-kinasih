@@ -148,8 +148,12 @@
                     var p = allPays.find(function (x) { return x.id === btn.dataset.detPay; });
                     if (!p) return;
                     var r = (p.bill && p.bill.rental) ? p.bill.rental : {};
+                    var statusText = GK.paymentStatusMeta(p.status).label;
+                    if (p.status === 'gagal' && p.midtrans_status === 'expire') {
+                        statusText = 'Gagal (Melewati Batas 24 Jam)';
+                    }
                     document.getElementById('det-tx-id').value = p.id;
-                    document.getElementById('det-tx-status').value = GK.paymentStatusMeta(p.status).label;
+                    document.getElementById('det-tx-status').value = statusText;
                     document.getElementById('det-tx-mid').value = p.transaction_id || '-';
                     document.getElementById('det-tx-bill').value = (p.bill && p.bill.id) || '-';
                     document.getElementById('det-tx-penyewa').value = (r.user && r.user.name) || '-';

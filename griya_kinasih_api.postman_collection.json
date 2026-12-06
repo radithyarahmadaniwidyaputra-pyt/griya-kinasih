@@ -371,7 +371,7 @@
                     },
                     {
                       "key": "address",
-                      "value": "Jl. Kaliurang KM 5, Sleman, Yogyakarta",
+                      "value": "Jl. MT Haryono, RT.09/RW.02, Kaumanbaru, Brebes, Jawa Tengah 52212",
                       "type": "text"
                     },
                     {
@@ -562,7 +562,7 @@
                     },
                     {
                       "key": "address",
-                      "value": "Jl. Kaliurang KM 5, Sleman",
+                      "value": "Jl. Kaliurang KM 5, Brebes",
                       "type": "text"
                     },
                     {
@@ -1676,7 +1676,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"settings\": {\n    \"contact_phone\": \"+6281234567890\",\n    \"contact_email\": \"admin@griyakinasih.com\",\n    \"contact_name\": \"Pengelola Griya Kinasih\",\n    \"contact_address\": \"Jl. Babarsari No. 12, Depok, Sleman, D.I. Yogyakarta 55281\",\n    \"notify_payment\": \"true\",\n    \"notify_bill\": \"true\",\n    \"notify_rental_end\": \"true\",\n    \"notify_waiting_list\": \"true\"\n  }\n}",
+                  "raw": "{\n  \"settings\": {\n    \"contact_phone\": \"+6281234567890\",\n    \"contact_email\": \"admin@griyakinasih.com\",\n    \"contact_name\": \"Pengelola Griya Kinasih\",\n    \"contact_address\": \"Jl. MT Haryono, RT.09/RW.02, Kaumanbaru, Kecamatan Brebes, Kabupaten Brebes, Jawa Tengah 52212\",\n    \"notify_payment\": \"true\",\n    \"notify_bill\": \"true\",\n    \"notify_rental_end\": \"true\",\n    \"notify_waiting_list\": \"true\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"

@@ -56,6 +56,8 @@
             </div>
         </div>
 
+        <div id="gk-dpay-failed-notice" style="display:none;margin-top:20px;padding:14px 16px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#b42318;font-size:13px;line-height:1.55"></div>
+
         <div id="gk-dpay-midtrans-actions" style="display:none;margin-top:20px;padding:16px;border-radius:10px;background:#f3fbf6;border:1px solid #d1e9da">
             <div style="font-size:14px;font-weight:600;color:#182230">Transaksi Midtrans Menunggu Pembayaran</div>
             <p style="font-size:12px;color:#475467;margin-top:4px;line-height:1.5">Selesaikan pembayaran melalui popup Midtrans Snap atau periksa status terbaru jika Anda baru menyelesaikan pembayaran di simulator.</p>
@@ -178,11 +180,23 @@
             document.getElementById('gk-dpay-pdf').href = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice?format=pdf';
 
             var midtransBox = document.getElementById('gk-dpay-midtrans-actions');
+            var failedNotice = document.getElementById('gk-dpay-failed-notice');
+            var billAlreadyClosed = p.bill && (p.bill.status === 'lunas' || p.bill.status === 'batal');
+            var rentalAlreadyClosed = p.bill && p.bill.rental && ['batal', 'dihentikan', 'selesai'].indexOf(p.bill.rental.status) !== -1;
             if (midtransBox) {
-                var billAlreadyClosed = p.bill && (p.bill.status === 'lunas' || p.bill.status === 'batal');
-                midtransBox.style.display = (p.status === 'menunggu' && !billAlreadyClosed && !p.is_simulated && (p.snap_token || p.redirect_url))
+                midtransBox.style.display = (p.status === 'menunggu' && !billAlreadyClosed && !rentalAlreadyClosed && !p.is_simulated && (p.snap_token || p.redirect_url))
                     ? 'block'
                     : 'none';
+            }
+            if (failedNotice) {
+                if (p.status === 'gagal' || p.status === 'kedaluwarsa' || p.status === 'batal') {
+                    failedNotice.innerHTML = p.midtrans_status === 'expire'
+                        ? '<strong>Pembayaran Gagal (Batas 24 Jam Berakhir)</strong><br>Batas waktu pembayaran 24 jam telah terlewati. Booking dibatalkan otomatis dan ketersediaan unit telah dikembalikan.'
+                        : '<strong>Pembayaran Tidak Berhasil</strong><br>Transaksi ini berstatus ' + GK.esc(pm.label) + ' dan tidak dapat dilanjutkan kembali.';
+                    failedNotice.style.display = 'block';
+                } else {
+                    failedNotice.style.display = 'none';
+                }
             }
         }
 

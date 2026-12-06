@@ -17,6 +17,7 @@ use App\Models\Payment;
 use App\Models\Property;
 use App\Models\Rental;
 use App\Models\WaitingList;
+use App\Services\BookingExpiryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -25,6 +26,8 @@ class ReportController extends Controller
 {
     public function statistics(Request $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+
         $now = Carbon::now();
         $year = (int) $request->query('year', $now->year);
         $type = $request->query('type');
@@ -140,6 +143,8 @@ class ReportController extends Controller
 
     public function annualSummary(GetAnnualSummaryRequest $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+
         $year = $request->query('year', Carbon::now()->year);
         $type = $request->query('type');
 
@@ -189,6 +194,8 @@ class ReportController extends Controller
 
     public function exportCsv(Request $request)
     {
+        BookingExpiryService::processExpiredBookings();
+
         $year = (int) $request->query('year', Carbon::now()->year);
         $type = $request->query('type');
 

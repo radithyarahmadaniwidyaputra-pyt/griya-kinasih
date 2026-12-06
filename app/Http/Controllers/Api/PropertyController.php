@@ -9,6 +9,7 @@ use App\Http\Resources\Api\PropertyResource;
 use App\Models\Property;
 use App\Models\PropertyImage;
 use App\Models\Rental;
+use App\Services\BookingExpiryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -16,6 +17,7 @@ class PropertyController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
         $query = Property::with(['images', 'facilities']);
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
@@ -45,6 +47,8 @@ class PropertyController extends Controller
     }
     public function show(Property $property): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+        $property->refresh();
         $property->load(['images', 'facilities', 'topReview.user']);
         return ApiResponse::success(
             'Detail properti berhasil diambil.',

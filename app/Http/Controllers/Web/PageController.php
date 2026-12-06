@@ -146,7 +146,8 @@ class PageController extends Controller
             return redirect()->route('login', ['redirect' => $request->fullUrl()]);
         }
 
-        $payment->load(['bill.rental.user', 'bill.rental.property']);
+        \App\Services\BookingExpiryService::processExpiredBookings();
+        $payment->refresh()->load(['bill.rental.user', 'bill.rental.property']);
 
         if ($user->role !== Role::ADMIN && $payment->bill?->rental?->user_id !== $user->id) {
             abort(403, 'Anda tidak memiliki akses ke invoice ini.');

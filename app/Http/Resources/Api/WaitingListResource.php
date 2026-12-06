@@ -26,7 +26,19 @@ class WaitingListResource extends JsonResource
                 return [
                     'id' => $this->property->id,
                     'name' => $this->property->name,
+                    'type' => $this->property->type,
                     'price' => $this->property->price,
+                    'duration' => $this->property->duration,
+                    'address' => $this->property->address,
+                    'status' => $this->property->status,
+                    'available_units' => max(0, (int) ($this->property->unit ?? 0) - (int) ($this->property->occupied_unit ?? 0)),
+                    'images' => $this->property->relationLoaded('images')
+                        ? $this->property->images->map(fn ($img) => [
+                            'id' => $img->id,
+                            'image_path' => $img->image_path,
+                            'image_url' => asset('storage/' . $img->image_path),
+                        ])
+                        : [],
                 ];
             }),
             'created_at' => $this->created_at,

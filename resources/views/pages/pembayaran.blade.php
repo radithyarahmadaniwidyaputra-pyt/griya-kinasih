@@ -202,11 +202,31 @@
         document.getElementById('gk-pm-rental-id').textContent = r.id;
         document.getElementById('gk-pm-bill-id').textContent = pendingBill ? pendingBill.id : '-';
         var deadlineLabel = pendingBill ? GK.date(pendingBill.due_date) : '';
+        var expDate = null;
         if (pendingBill && pendingBill.created_at) {
-            var expDate = new Date(new Date(pendingBill.created_at).getTime() + 24 * 60 * 60 * 1000);
+            expDate = new Date(new Date(pendingBill.created_at).getTime() + 24 * 60 * 60 * 1000);
             if (!isNaN(expDate.getTime())) {
                 deadlineLabel = GK.dateTime(expDate.toISOString());
+            } else {
+                expDate = null;
             }
+        }
+        if (expDate && Date.now() >= expDate.getTime()) {
+            GK.toast('Batas waktu pembayaran 24 jam telah berakhir. Booking dibatalkan otomatis.', 'error');
+            lockClosedOrder('Batas waktu pembayaran 24 jam telah berakhir. Booking dibatalkan otomatis dan unit kembali tersedia.', '/sewaan');
+            return;
+        }
+        if (expDate) {
+            var expiryTimer = setInterval(function () {
+                if (!document.getElementById('gk-page-pembayaran') || isOrderClosed) {
+                    clearInterval(expiryTimer);
+                    return;
+                }
+                if (Date.now() >= expDate.getTime()) {
+                    clearInterval(expiryTimer);
+                    window.location.reload();
+                }
+            }, 10000);
         }
         document.getElementById('gk-pm-due-text').textContent = pendingBill
             ? ('Batas waktu 24 jam: ' + deadlineLabel + '. Selesaikan pembayaran sebelum batas waktu berakhir.')
