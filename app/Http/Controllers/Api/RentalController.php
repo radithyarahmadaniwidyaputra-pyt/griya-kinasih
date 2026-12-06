@@ -15,6 +15,7 @@ use App\Http\Resources\Api\RentalResource;
 use App\Models\Property;
 use App\Models\Rental;
 use App\Models\SystemNotification;
+use App\Services\BookingExpiryService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use App\Helpers\ApiResponse;
@@ -30,6 +31,8 @@ class RentalController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+
         $query = Rental::with(['user', 'property.images', 'bills.payments']);
 
         if ($request->user()->role !== Role::ADMIN) {
@@ -67,6 +70,12 @@ class RentalController extends Controller
 
     public function store(StoreRentalRequest $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+
+        if ($request->user()->role === Role::USER && !$request->user()->isWhatsappVerified()) {
+            return ApiResponse::error('Silakan verifikasi nomor WhatsApp Anda terlebih dahulu sebelum melakukan pemesanan.', null, 403);
+        }
+
         $durationCount = (int) ($request->input('duration_count') ?? 1);
         $startDate = Carbon::parse($request->start_date);
 
@@ -168,6 +177,9 @@ class RentalController extends Controller
 
     public function show(Request $request, Rental $rental): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+        $rental->refresh();
+
         if ($request->user()->role !== \App\Enums\Role::ADMIN && $rental->user_id !== $request->user()->id) {
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }

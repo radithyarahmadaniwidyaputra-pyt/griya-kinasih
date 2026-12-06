@@ -22,6 +22,7 @@ use App\Models\Rental;
 use App\Models\Setting;
 use App\Models\SystemNotification;
 use App\Models\WaitingList;
+use App\Services\BookingExpiryService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -87,6 +88,8 @@ class PaymentController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+
         $query = Payment::with(['bill.rental.user', 'bill.rental.property']);
 
         if ($request->user()->role !== Role::ADMIN) {
@@ -107,6 +110,8 @@ class PaymentController extends Controller
 
     public function store(StorePaymentRequest $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+
         $gatewayEnabled = filter_var(Setting::get('payment_gateway_enabled', 'true'), FILTER_VALIDATE_BOOLEAN);
         if (!$gatewayEnabled) {
             return ApiResponse::error('Pembayaran gateway sedang dinonaktifkan oleh pengelola.', null, 400);
@@ -128,6 +133,20 @@ class PaymentController extends Controller
 
         if (in_array($bill->rental->status, [RentalStatus::CANCELLED, RentalStatus::TERMINATED, RentalStatus::COMPLETED], true)) {
             return ApiResponse::error('Sewaan ini sudah tidak aktif sehingga pembayaran tidak dapat diproses.', null, 400);
+        }
+
+        if (BookingExpiryService::isBookingExpired($bill->rental, $bill)) {
+            BookingExpiryService::processExpiredBookings();
+            return ApiResponse::error('Batas waktu pembayaran 24 jam telah berakhir. Booking dibatalkan otomatis dan unit kembali tersedia.', null, 400);
+        }
+
+        $paymentExpiresAt = $bill->rental->status === RentalStatus::PAYMENT
+            ? BookingExpiryService::getBookingDeadline($bill->rental, $bill)
+            : Carbon::now()->addHours(BookingExpiryService::BOOKING_PAYMENT_HOURS);
+        $remainingSeconds = Carbon::now()->diffInSeconds($paymentExpiresAt, false);
+        if ($remainingSeconds <= 0) {
+            BookingExpiryService::processExpiredBookings();
+            return ApiResponse::error('Batas waktu pembayaran 24 jam telah berakhir. Booking dibatalkan otomatis dan unit kembali tersedia.', null, 400);
         }
 
         $preference = $request->input('payment_preference');
@@ -162,7 +181,7 @@ class PaymentController extends Controller
         }
 
         // Kunci atomic pada baris tagihan untuk mencegah pembuatan 2 order sekaligus (double-click / back button)
-        $lockOutcome = DB::transaction(function () use ($bill, $preference, $isLocalSim) {
+        $lockOutcome = DB::transaction(function () use ($bill, $preference, $isLocalSim, $paymentExpiresAt) {
             $lockedBill = Bill::lockForUpdate()->with(['rental', 'payments'])->findOrFail($bill->id);
 
             if ($lockedBill->status === BillStatus::PAID) {
@@ -173,11 +192,18 @@ class PaymentController extends Controller
                 return ['error' => ApiResponse::error('Tagihan ini sudah dibatalkan atau sewaan tidak aktif.', null, 400)];
             }
 
+            if (BookingExpiryService::isBookingExpired($lockedBill->rental, $lockedBill)) {
+                return ['error' => ApiResponse::error('Batas waktu pembayaran 24 jam telah berakhir. Booking dibatalkan otomatis dan unit kembali tersedia.', null, 400)];
+            }
+
             $freshCutoff = Carbon::now()->subHours(23);
             $reusable = $lockedBill->payments
                 ->where('status', PaymentStatus::PENDING)
                 ->sortByDesc('created_at')
                 ->first(function (Payment $p) use ($isLocalSim, $freshCutoff) {
+                    if ($p->expires_at && $p->expires_at->isPast()) {
+                        return false;
+                    }
                     if ($p->created_at && $p->created_at->lt($freshCutoff)) {
                         return false;
                     }
@@ -195,6 +221,7 @@ class PaymentController extends Controller
                 'amount' => $lockedBill->amount,
                 'status' => PaymentStatus::PENDING,
                 'payment_type' => $preference ?: null,
+                'expires_at' => $paymentExpiresAt,
             ]);
 
             if ($isLocalSim) {
@@ -256,6 +283,11 @@ class PaymentController extends Controller
             'callbacks' => [
                 'finish' => url('/detail-pembayaran/' . $payment->id),
             ],
+            'expiry' => [
+                'start_time' => Carbon::now()->format('Y-m-d H:i:s O'),
+                'unit' => 'minute',
+                'duration' => max(1, (int) ceil($remainingSeconds / 60)),
+            ],
         ];
 
         $enabledMap = [
@@ -300,7 +332,8 @@ class PaymentController extends Controller
 
     public function show(Request $request, Payment $payment): JsonResponse
     {
-        $payment->load(['bill.rental.user', 'bill.rental.property']);
+        BookingExpiryService::processExpiredBookings();
+        $payment->refresh()->load(['bill.rental.user', 'bill.rental.property']);
 
         if ($request->user()->role !== Role::ADMIN && $payment->bill->rental->user_id !== $request->user()->id) {
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
@@ -345,13 +378,16 @@ class PaymentController extends Controller
 
     public function sync(Request $request, Payment $payment): JsonResponse
     {
-        $payment->load(['bill.rental.user', 'bill.rental.property']);
+        BookingExpiryService::processExpiredBookings();
+        $payment->refresh()->load(['bill.rental.user', 'bill.rental.property']);
 
         if ($request->user()->role !== Role::ADMIN && $payment->bill->rental->user_id !== $request->user()->id) {
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
         }
 
-        $payment = $this->syncPaymentWithMidtrans($payment);
+        if ($payment->status === PaymentStatus::PENDING) {
+            $payment = $this->syncPaymentWithMidtrans($payment);
+        }
 
         return ApiResponse::success(
             'Status pembayaran berhasil disinkronkan.',
@@ -446,7 +482,7 @@ class PaymentController extends Controller
             return PaymentStatus::SUCCESS;
         }
         if ($transaction === 'expire') {
-            return PaymentStatus::EXPIRED;
+            return PaymentStatus::FAILED;
         }
         if ($transaction === 'cancel') {
             return PaymentStatus::CANCELLED;
@@ -557,7 +593,8 @@ class PaymentController extends Controller
                 $user->notify(new GeneralNotification("Pembayaran Tagihan Gagal/Kedaluwarsa", $msg, 'notify_payment'));
             }
 
-            $shouldCancelRental = in_array($status, [PaymentStatus::EXPIRED, PaymentStatus::CANCELLED], true);
+            $shouldCancelRental = in_array($status, [PaymentStatus::EXPIRED, PaymentStatus::CANCELLED], true)
+                || ($status === PaymentStatus::FAILED && BookingExpiryService::isBookingExpired($rental, $bill));
             if ($rental->status === RentalStatus::PAYMENT && $shouldCancelRental) {
                 $rental->update(['status' => RentalStatus::CANCELLED]);
                 $bill->update(['status' => BillStatus::CANCELLED]);
@@ -654,6 +691,8 @@ class PaymentController extends Controller
 
     public function exportCsv(Request $request)
     {
+        BookingExpiryService::processExpiredBookings();
+
         $query = Payment::with(['bill.rental.user', 'bill.rental.property']);
 
         $this->applyPaymentFilters($query, $request);

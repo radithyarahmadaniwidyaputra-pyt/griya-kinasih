@@ -15,6 +15,7 @@ use App\Http\Resources\Api\BillResource;
 use App\Models\ActivityLog;
 use App\Models\Bill;
 use App\Models\SystemNotification;
+use App\Services\BookingExpiryService;
 use App\Services\WhatsAppService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,8 @@ class BillController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+
         $query = Bill::with(['rental.user', 'rental.property.images', 'payments']);
 
         if ($request->user()->role !== Role::ADMIN) {
@@ -65,6 +68,8 @@ class BillController extends Controller
 
     public function show(Request $request, Bill $bill): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+        $bill->refresh();
         $bill->load('rental');
 
         if ($request->user()->role !== Role::ADMIN && $bill->rental->user_id !== $request->user()->id) {
@@ -79,6 +84,8 @@ class BillController extends Controller
 
     public function remind(Bill $bill): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+        $bill->refresh();
         $bill->load(['rental.user', 'rental.property']);
 
         if ($bill->status === BillStatus::PAID) {

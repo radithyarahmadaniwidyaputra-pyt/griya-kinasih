@@ -9,7 +9,7 @@
     var contactPromise = null;
     var leafletPromise = null;
     var activeMaps = [];
-    var DEFAULT_COORDS = { lat: -7.7794, lng: 110.4158 };
+    var DEFAULT_COORDS = { lat: -6.8778, lng: 109.0441 };
 
     function getCsrf() {
         var m = document.querySelector('meta[name="csrf-token"]');
@@ -644,7 +644,7 @@
 
         contact = contact || {};
         var name = contact.contact_name || 'Griya Kinasih';
-        var address = contact.contact_address || 'Jl. Babarsari No. 12, Depok, Sleman, D.I. Yogyakarta 55281';
+        var address = contact.contact_address || 'Jl. MT Haryono, RT.09/RW.02, Kaumanbaru, Kecamatan Brebes, Kabupaten Brebes, Jawa Tengah 52212';
         var coords = parseMapCoordinates(contact.maps_url);
         var mapsUrl = contact.maps_url || ('https://maps.google.com/?q=' + coords.lat + ',' + coords.lng);
 

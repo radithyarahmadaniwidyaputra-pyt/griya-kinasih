@@ -14,13 +14,12 @@ class SettingSeeder extends Seeder
             ['key' => 'contact_name', 'value' => 'Pengelola Griya Kinasih', 'group' => 'contact', 'is_public' => true],
             ['key' => 'contact_phone', 'value' => '+6281234567890', 'group' => 'contact', 'is_public' => true],
             ['key' => 'contact_email', 'value' => 'admin@griyakinasih.com', 'group' => 'contact', 'is_public' => true],
-            ['key' => 'contact_address', 'value' => 'Jl. Babarsari No. 12, Depok, Sleman, D.I. Yogyakarta 55281', 'group' => 'contact', 'is_public' => true],
-            ['key' => 'maps_url', 'value' => 'https://maps.google.com/?q=-7.7794,110.4158', 'group' => 'contact', 'is_public' => true],
+            ['key' => 'contact_address', 'value' => 'Jl. MT Haryono, RT.09/RW.02, Kaumanbaru, Kecamatan Brebes, Kabupaten Brebes, Jawa Tengah 52212', 'group' => 'contact', 'is_public' => true],
+            ['key' => 'maps_url', 'value' => 'https://maps.google.com/?q=-6.8778,109.0441', 'group' => 'contact', 'is_public' => true],
 
-            // Notification Toggles
+            // Notification Toggles (WhatsApp OpenWA)
             ['key' => 'notify_payment', 'value' => 'true', 'group' => 'notification', 'is_public' => false],
             ['key' => 'notify_bill', 'value' => 'true', 'group' => 'notification', 'is_public' => false],
-            ['key' => 'notify_rental_end', 'value' => 'true', 'group' => 'notification', 'is_public' => false],
             ['key' => 'notify_rental_expiry', 'value' => 'true', 'group' => 'notification', 'is_public' => false],
             ['key' => 'notify_waiting_list', 'value' => 'true', 'group' => 'notification', 'is_public' => false],
 

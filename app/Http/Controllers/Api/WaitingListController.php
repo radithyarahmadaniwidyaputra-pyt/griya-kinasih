@@ -17,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use App\Enums\Role;
 use App\Helpers\GeneralNotification;
+use App\Services\BookingExpiryService;
 use App\Services\WhatsAppService;
 use Carbon\Carbon;
 
@@ -24,7 +25,9 @@ class WaitingListController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = WaitingList::with(['user', 'property']);
+        BookingExpiryService::processExpiredBookings();
+
+        $query = WaitingList::with(['user', 'property.images']);
 
         if ($request->user()->role !== Role::ADMIN) {
             $query->where('user_id', $request->user()->id);
@@ -61,6 +64,12 @@ class WaitingListController extends Controller
 
     public function store(StoreWaitingListRequest $request): JsonResponse
     {
+        BookingExpiryService::processExpiredBookings();
+
+        if ($request->user()->role === Role::USER && !$request->user()->isWhatsappVerified()) {
+            return ApiResponse::error('Silakan verifikasi nomor WhatsApp Anda terlebih dahulu sebelum mendaftar waiting list.', null, 403);
+        }
+
         $property = \App\Models\Property::findOrFail($request->property_id);
 
         if ($property->occupied_unit < $property->unit) {
@@ -105,7 +114,7 @@ class WaitingListController extends Controller
 
         return ApiResponse::success(
             'Berhasil masuk ke dalam daftar tunggu.',
-            new WaitingListResource($waitingList->load(['user', 'property'])),
+            new WaitingListResource($waitingList->load(['user', 'property.images'])),
             201
         );
     }
@@ -118,7 +127,7 @@ class WaitingListController extends Controller
 
         return ApiResponse::success(
             'Detail waiting list berhasil diambil.',
-            new WaitingListResource($waitingList->load(['user', 'property']))
+            new WaitingListResource($waitingList->load(['user', 'property.images']))
         );
     }
 
@@ -172,7 +181,7 @@ class WaitingListController extends Controller
 
         return ApiResponse::success(
             'Daftar tunggu berhasil dibatalkan.',
-            new WaitingListResource($waitingList->load(['user', 'property']))
+            new WaitingListResource($waitingList->load(['user', 'property.images']))
         );
     }
 
@@ -247,7 +256,7 @@ class WaitingListController extends Controller
 
         return ApiResponse::success(
             'Penawaran berhasil dikonfirmasi. Silakan lakukan pembayaran.',
-            new \App\Http\Resources\Api\RentalResource($rental->load(['user', 'property']))
+            new \App\Http\Resources\Api\RentalResource($rental->load(['user', 'property.images', 'bills.payments']))
         );
     }
 

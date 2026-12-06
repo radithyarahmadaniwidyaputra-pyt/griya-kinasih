@@ -203,13 +203,32 @@ class SystemNotificationController extends Controller
         );
     }
 
+    private function resolveUserAudiences(User $user): array
+    {
+        $audiences = ['all'];
+        if ($user->rentals()->where('status', RentalStatus::ACTIVE)->exists()) {
+            $audiences[] = 'active_tenants';
+        }
+        if ($user->waitingLists()->where('status', WaitingListStatus::WAITING)->exists()) {
+            $audiences[] = 'waiting_list';
+        }
+        if ($user->rentals()->whereHas('bills', function ($qb) {
+            $qb->whereIn('status', [BillStatus::PENDING, BillStatus::OVERDUE]);
+        })->exists()) {
+            $audiences[] = 'overdue_bills';
+        }
+
+        return $audiences;
+    }
+
     public function markAsRead(Request $request, SystemNotification $systemNotification): JsonResponse
     {
         $user = $request->user();
+        $audiences = $this->resolveUserAudiences($user);
         $hasAccess = $user->role === Role::ADMIN
             || $systemNotification->user_id === $user->id
             || ($systemNotification->rental && $systemNotification->rental->user_id === $user->id)
-            || $systemNotification->target_audience === 'all';
+            || in_array($systemNotification->target_audience, $audiences, true);
 
         if (!$hasAccess) {
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
@@ -229,11 +248,12 @@ class SystemNotificationController extends Controller
     public function markAllAsRead(Request $request): JsonResponse
     {
         $user = $request->user();
+        $audiences = $this->resolveUserAudiences($user);
 
-        $affected = SystemNotification::where(function ($q) use ($user) {
+        $affected = SystemNotification::where(function ($q) use ($user, $audiences) {
             $q->where('user_id', $user->id)
               ->orWhereHas('rental', fn($qr) => $qr->where('user_id', $user->id))
-              ->orWhere('target_audience', 'all');
+              ->orWhereIn('target_audience', $audiences);
         })
         ->where('is_read', false)
         ->update([

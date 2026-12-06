@@ -4,8 +4,10 @@ namespace App\Console\Commands;
 
 use App\Enums\ActivityType;
 use App\Enums\BillStatus;
+use App\Enums\RentalStatus;
 use App\Models\ActivityLog;
 use App\Models\Bill;
+use App\Services\BookingExpiryService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use App\Helpers\GeneralNotification;
@@ -17,11 +19,16 @@ class CheckOverdueBillsCommand extends Command
 
     public function handle()
     {
-        $this->info('Memeriksa tagihan jatuh tempo...');
+        $this->info('Memeriksa booking & pembayaran melewati batas 24 jam...');
+        $expired = BookingExpiryService::processExpiredBookings();
+        $this->info("Auto-expiry 24 jam: {$expired['expired_rentals']} booking dibatalkan, {$expired['failed_payments']} pembayaran ditandai gagal.");
 
-        $overdueBills = Bill::with(['rental.user'])
+        $this->info('Memeriksa tagihan sewa aktif yang melewati jatuh tempo...');
+
+        $overdueBills = Bill::with(['rental.user', 'rental.property'])
             ->where('status', BillStatus::PENDING)
             ->whereDate('due_date', '<', Carbon::today())
+            ->whereHas('rental', fn ($q) => $q->where('status', '!=', RentalStatus::PAYMENT))
             ->get();
 
         if ($overdueBills->isEmpty()) {

@@ -46,6 +46,17 @@ class RentalResource extends JsonResource
             'has_reviewed' => $this->property
                 ? $this->property->reviews()->where('user_id', $this->user_id)->exists()
                 : false,
+            'my_review' => $this->property
+                ? (function () {
+                    $rev = $this->property->reviews()->where('user_id', $this->user_id)->first();
+                    return $rev ? [
+                        'id' => $rev->id,
+                        'rating' => $rev->rating,
+                        'comment' => $rev->comment,
+                        'created_at' => $rev->created_at,
+                    ] : null;
+                })()
+                : null,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
