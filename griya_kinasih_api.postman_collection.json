@@ -2179,7 +2179,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"property_id\": \"{{property_id}}\",\n  \"start_date\": \"2026-11-01\"\n}",
+                  "raw": "{\n  \"property_id\": \"{{property_id}}\",\n  \"start_date\": \"2026-11-01\",\n  \"duration_count\": 1,\n  \"agreed\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"

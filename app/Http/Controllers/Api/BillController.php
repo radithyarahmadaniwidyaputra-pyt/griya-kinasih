@@ -158,8 +158,9 @@ class BillController extends Controller
         }
 
         $delivery = $notif->lastDeliveryResult();
-        if (is_array($delivery) && empty($delivery['success'])) {
-            $errDetail = $delivery['error'] ?? 'Server OpenWA tidak terhubung.';
+        if (!\App\Notifications\Channels\WhatsAppChannel::wasDelivered($delivery)) {
+            $errDetail = is_array($delivery) ? ($delivery['error'] ?? 'Pengiriman ke server OpenWA gagal.') : 'Channel WhatsApp tidak mengembalikan konfirmasi pengiriman.';
+            $reasonSummary = \App\Notifications\Channels\WhatsAppChannel::summarizeFailureReason(is_array($delivery) ? $delivery : ['error' => $errDetail]);
             ActivityLog::log(
                 ActivityType::BILL,
                 "Pengingat tagihan dicatat (pengiriman WhatsApp gagal).",
@@ -167,7 +168,7 @@ class BillController extends Controller
             );
 
             return ApiResponse::success(
-                "Pengingat tagihan {$bill->id} tersimpan di notifikasi in-app, namun gagal dikirim via WhatsApp karena server OpenWA tidak terhubung.",
+                "Pengingat tagihan {$bill->id} tersimpan di notifikasi in-app, namun gagal dikirim via WhatsApp ({$reasonSummary}).",
                 [
                     'in_app_saved' => true,
                     'whatsapp_status' => 'failed',

@@ -478,4 +478,138 @@ class UatHighMediumFixesTest extends TestCase
         $this->assertSame('Pengelola Griya Kinasih Brebes', Setting::get('contact_name'));
         $this->assertSame('089988887777', Setting::get('contact_phone'));
     }
+
+    public function test_audit_edge_cases_fifo_admin_update_terminate_restore_and_property_expiry(): void
+    {
+        Notification::fake();
+
+        $property = Property::create([
+            'name' => 'Kos Audit Secondary Paths',
+            'type' => PropertyType::KOS,
+            'duration' => PropertyDuration::MONTHLY,
+            'price' => 1400000,
+            'address' => 'Brebes',
+            'unit' => 1,
+            'occupied_unit' => 1,
+            'status' => PropertyStatus::FULL,
+        ]);
+
+        $activeRental = Rental::create([
+            'user_id' => $this->outsider->id,
+            'property_id' => $property->id,
+            'start_date' => Carbon::today()->subDays(5),
+            'end_date' => Carbon::today()->addDays(25),
+            'duration_count' => 1,
+            'status' => RentalStatus::ACTIVE,
+        ]);
+
+        // userA & userB enter FIFO queue
+        $wlA = WaitingList::create([
+            'user_id' => $this->userA->id,
+            'property_id' => $property->id,
+            'status' => WaitingListStatus::WAITING,
+        ]);
+        $wlA->forceFill(['created_at' => Carbon::now()->subMinutes(10)])->save();
+
+        $wlB = WaitingList::create([
+            'user_id' => $this->userB->id,
+            'property_id' => $property->id,
+            'status' => WaitingListStatus::WAITING,
+        ]);
+        $wlB->forceFill(['created_at' => Carbon::now()->subMinutes(5)])->save();
+
+        // 1. Admin terminates with inspect_unit=true -> MAINTENANCE (must NOT offer yet)
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/rentals/{$activeRental->id}/terminate", [
+                'reason' => 'Inspeksi rutin kamar kos.',
+                'inspect_unit' => true,
+            ])->assertStatus(200);
+
+        $this->assertSame(PropertyStatus::MAINTENANCE, $property->fresh()->status);
+        $this->assertSame(WaitingListStatus::WAITING, $wlA->fresh()->status);
+
+        // Admin cannot manually force-offer while property is in MAINTENANCE
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/waiting-lists/{$wlA->id}", ['status' => WaitingListStatus::OFFERED->value])
+            ->assertStatus(400);
+
+        // 2. Admin restores property from perlu_pemeriksaan -> tersedia -> auto-offers to userA (FIFO)
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/properties/{$property->id}", ['status' => PropertyStatus::AVAILABLE->value])
+            ->assertStatus(200);
+
+        $wlA->refresh();
+        $this->assertSame(WaitingListStatus::OFFERED, $wlA->status);
+        $this->assertNotNull($wlA->confirmation_deadline_at);
+
+        // 3. When wlA's offer expires, GET /api/properties/{id} auto-advances FIFO to wlB so available_units stays 0
+        $wlA->update(['confirmation_deadline_at' => Carbon::now()->subMinute()]);
+
+        $this->getJson("/api/properties/{$property->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.available_units', 0)
+            ->assertJsonPath('data.offered_units', 1);
+
+        $this->assertSame(WaitingListStatus::EXPIRED, $wlA->fresh()->status);
+        $this->assertSame(WaitingListStatus::OFFERED, $wlB->fresh()->status);
+
+        // 4. Admin manually cancels wlB via PATCH /api/waiting-lists/{id} -> frees unit; then Admin manually offers wlA -> sets non-null deadline & allows confirm!
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/waiting-lists/{$wlB->id}", ['status' => WaitingListStatus::CANCELLED->value])
+            ->assertStatus(200);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/waiting-lists/{$wlA->id}", ['status' => WaitingListStatus::OFFERED->value])
+            ->assertStatus(200);
+
+        $wlA->refresh();
+        $this->assertSame(WaitingListStatus::OFFERED, $wlA->status);
+        $this->assertNotNull($wlA->confirmation_deadline_at);
+
+        // UserA can confirm without null < Carbon::now() bug, then self-cancels booking -> creates in-app SystemNotification
+        $confirmRes = $this->actingAs($this->userA, 'sanctum')
+            ->postJson("/api/waiting-lists/{$wlA->id}/confirm", [
+                'start_date' => Carbon::today()->toDateString(),
+            ])->assertStatus(200);
+
+        $newRentalId = $confirmRes->json('data.id');
+        $this->actingAs($this->userA, 'sanctum')
+            ->patchJson("/api/rentals/{$newRentalId}/cancel")
+            ->assertStatus(200);
+
+        $this->assertDatabaseHas('system_notifications', [
+            'user_id' => $this->userA->id,
+            'rental_id' => $newRentalId,
+            'title' => 'Pemesanan Kamar Dibatalkan',
+        ]);
+    }
+
+    public function test_audit_edge_cases_r14_r72_gallery_and_r80_whitelist_reasons(): void
+    {
+        // R14: 1300ms delay, popup block detector, no Alt+Tab wrap.contains(active) false positive
+        config(['services.google.client_id' => 'test-client-id.apps.googleusercontent.com']);
+        $loginPage = $this->get('/login')->assertStatus(200);
+        $loginPage->assertSee('CANCEL_EVAL_DELAY_MS = 1300')
+            ->assertSee('POPUP_OPEN_TIMEOUT_MS')
+            ->assertDontSee('wrap.contains(active)');
+
+        // R72: forced Indonesian locale & GaleriFotoController attributes via Validator
+        $this->assertSame('id', app()->getLocale());
+        $pdf = UploadedFile::fake()->create('bukan-foto.pdf', 50, 'application/pdf');
+        $galValidator = \Illuminate\Support\Facades\Validator::make(
+            ['photos' => [$pdf], 'titles' => ['']],
+            ['photos.*' => 'image', 'titles.*' => 'required']
+        );
+        $this->assertTrue($galValidator->fails());
+        $this->assertStringContainsString('foto galeri', $galValidator->errors()->first('photos.0'));
+        $this->assertStringContainsString('judul foto', $galValidator->errors()->first('titles.0'));
+
+        // R80-R98: strict whitelist returns false on null when Notification::fake() is NOT active, and summarizes 401 reason
+        $this->assertFalse(\App\Notifications\Channels\WhatsAppChannel::wasDelivered(null));
+        $this->assertFalse(\App\Notifications\Channels\WhatsAppChannel::wasDelivered(['success' => false]));
+        $this->assertTrue(\App\Notifications\Channels\WhatsAppChannel::wasDelivered(['success' => true]));
+
+        $reason401 = \App\Notifications\Channels\WhatsAppChannel::summarizeFailureReason(['error' => 'Status HTTP 401 Unauthorized']);
+        $this->assertStringContainsString('API Key OpenWA', $reason401);
+    }
 }

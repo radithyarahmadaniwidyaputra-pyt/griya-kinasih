@@ -91,6 +91,10 @@
                 return;
             }
 
+            var CANCEL_EVAL_DELAY_MS = 1300;
+            var POPUP_OPEN_TIMEOUT_MS = 4500;
+            var MAX_POLL_DURATION_MS = 300000;
+
             var authAttempt = null;
             var focusPollTimer = null;
             var cancelCheckTimer = null;
@@ -121,15 +125,15 @@
                     authAttempt.settled = true;
                     clearAttemptTimers();
                     showErr('Login dibatalkan. Anda menutup jendela login Google sebelum menyelesaikan autentikasi.');
-                }, 650);
+                }, CANCEL_EVAL_DELAY_MS);
             }
 
-            function beginGoogleAuthAttempt(alreadyBlurred) {
+            function beginGoogleAuthAttempt() {
                 clearAttemptTimers();
                 hideErr();
                 authAttempt = {
                     startedAt: Date.now(),
-                    sawBlur: Boolean(alreadyBlurred) || !document.hasFocus(),
+                    sawBlur: !document.hasFocus(),
                     settled: false
                 };
 
@@ -138,6 +142,7 @@
                         clearAttemptTimers();
                         return;
                     }
+                    var elapsed = Date.now() - authAttempt.startedAt;
                     if (!document.hasFocus()) {
                         authAttempt.sawBlur = true;
                         if (cancelCheckTimer) {
@@ -146,6 +151,13 @@
                         }
                     } else if (authAttempt.sawBlur && !cancelCheckTimer) {
                         scheduleCancelEvaluation();
+                    } else if (!authAttempt.sawBlur && elapsed >= POPUP_OPEN_TIMEOUT_MS) {
+                        authAttempt.settled = true;
+                        clearAttemptTimers();
+                        showErr('Popup login Google tidak dapat dibuka. Pastikan popup diizinkan pada browser Anda lalu coba lagi.');
+                    } else if (elapsed >= MAX_POLL_DURATION_MS) {
+                        authAttempt.settled = true;
+                        clearAttemptTimers();
                     }
                 }, 250);
             }
@@ -157,11 +169,6 @@
                         clearTimeout(cancelCheckTimer);
                         cancelCheckTimer = null;
                     }
-                    return;
-                }
-                var active = document.activeElement;
-                if (active && wrap && wrap.contains(active)) {
-                    beginGoogleAuthAttempt(true);
                 }
             });
 
@@ -202,7 +209,7 @@
                 locale: 'id',
                 width: 260,
                 click_listener: function () {
-                    beginGoogleAuthAttempt(false);
+                    beginGoogleAuthAttempt();
                 }
             });
         }, function () {

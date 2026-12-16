@@ -203,24 +203,35 @@ class BookingExpiryService
                         }
 
                         if ((int) $property->occupied_unit < (int) $property->unit && $property->status === PropertyStatus::AVAILABLE) {
-                            $nextInLine = WaitingList::with('user')
-                                ->where('property_id', $property->id)
-                                ->where('status', WaitingListStatus::WAITING)
-                                ->oldest()
-                                ->first();
+                            $activeOffersNow = WaitingList::where('property_id', $property->id)
+                                ->where('status', WaitingListStatus::OFFERED)
+                                ->where(function ($q) use ($now) {
+                                    $q->whereNull('confirmation_deadline_at')
+                                      ->orWhere('confirmation_deadline_at', '>=', $now);
+                                })
+                                ->count();
 
-                            if ($nextInLine && $nextInLine->user) {
-                                $offerDeadline = $now->copy()->addHours(self::BOOKING_PAYMENT_HOURS);
-                                $nextInLine->update([
-                                    'status' => WaitingListStatus::OFFERED,
-                                    'offered_at' => $now,
-                                    'confirmation_deadline_at' => $offerDeadline,
-                                ]);
-                                $offeredEntry = [
-                                    'user' => $nextInLine->user,
-                                    'property_name' => $property->name,
-                                    'deadline_text' => $offerDeadline->translatedFormat('d F Y H:i'),
-                                ];
+                            if (((int) $property->occupied_unit + $activeOffersNow) < (int) $property->unit) {
+                                $nextInLine = WaitingList::with('user')
+                                    ->where('property_id', $property->id)
+                                    ->where('status', WaitingListStatus::WAITING)
+                                    ->oldest()
+                                    ->lockForUpdate()
+                                    ->first();
+
+                                if ($nextInLine && $nextInLine->user) {
+                                    $offerDeadline = $now->copy()->addHours(self::BOOKING_PAYMENT_HOURS);
+                                    $nextInLine->update([
+                                        'status' => WaitingListStatus::OFFERED,
+                                        'offered_at' => $now,
+                                        'confirmation_deadline_at' => $offerDeadline,
+                                    ]);
+                                    $offeredEntry = [
+                                        'user' => $nextInLine->user,
+                                        'property_name' => $property->name,
+                                        'deadline_text' => $offerDeadline->translatedFormat('d F Y H:i'),
+                                    ];
+                                }
                             }
                         }
                     }
@@ -504,6 +515,105 @@ class BookingExpiryService
         }
 
         return $processed;
+    }
+
+    /**
+     * Tawarkan slot unit properti yang benar-benar kosong & belum ter-reservasi kepada pengantre WAITING secara FIFO.
+     * Aman dipanggil untuk properti multi-unit dan otomatis menolak penawaran bila properti berstatus MAINTENANCE.
+     */
+    public static function offerAvailableUnitsToWaitingList(Property $property, bool $sendWhatsApp = true): int
+    {
+        self::processExpiredWaitingLists($property->id, $sendWhatsApp);
+
+        $dispatches = DB::transaction(function () use ($property) {
+            $lockedProp = Property::lockForUpdate()->find($property->id);
+            if (!$lockedProp || $lockedProp->status === PropertyStatus::MAINTENANCE) {
+                return [];
+            }
+
+            $actualOccupied = Rental::where('property_id', $lockedProp->id)
+                ->whereIn('status', [RentalStatus::PAYMENT, RentalStatus::PENDING, RentalStatus::ACTIVE])
+                ->count();
+            $effectiveOccupied = max((int) $lockedProp->occupied_unit, $actualOccupied);
+
+            $now = Carbon::now();
+            $activeOffersCount = WaitingList::where('property_id', $lockedProp->id)
+                ->where('status', WaitingListStatus::OFFERED)
+                ->where(function ($q) use ($now) {
+                    $q->whereNull('confirmation_deadline_at')
+                      ->orWhere('confirmation_deadline_at', '>=', $now);
+                })
+                ->count();
+
+            $freeUnreserved = max(0, (int) $lockedProp->unit - $effectiveOccupied - $activeOffersCount);
+            if ($freeUnreserved <= 0) {
+                return [];
+            }
+
+            if ($effectiveOccupied < (int) $lockedProp->unit && $lockedProp->status === PropertyStatus::FULL) {
+                $lockedProp->update(['status' => PropertyStatus::AVAILABLE]);
+                $lockedProp->refresh();
+            }
+
+            $waiters = WaitingList::with('user')
+                ->where('property_id', $lockedProp->id)
+                ->where('status', WaitingListStatus::WAITING)
+                ->oldest()
+                ->limit($freeUnreserved)
+                ->lockForUpdate()
+                ->get();
+
+            $queued = [];
+            foreach ($waiters as $waiter) {
+                if (!$waiter->user) {
+                    continue;
+                }
+
+                $offerDeadline = $now->copy()->addHours(self::BOOKING_PAYMENT_HOURS);
+                $waiter->update([
+                    'status' => WaitingListStatus::OFFERED,
+                    'offered_at' => $now,
+                    'confirmation_deadline_at' => $offerDeadline,
+                ]);
+
+                ActivityLog::log(
+                    ActivityType::WAITING_LIST,
+                    'Kamar tersedia, penawaran dikirim.',
+                    "Kamar {$lockedProp->name} ditawarkan ke {$waiter->user->name}."
+                );
+
+                $offerMsg = "Halo {$waiter->user->name}, giliran Anda telah tiba! Kamar {$lockedProp->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . $offerDeadline->translatedFormat('d F Y H:i') . '.';
+
+                SystemNotification::create([
+                    'user_id' => $waiter->user->id,
+                    'title' => 'Kabar Baik! Kamar Tersedia',
+                    'message' => $offerMsg,
+                    'type' => NotificationType::WAITING_LIST_UPDATE,
+                    'target_audience' => 'single',
+                ]);
+
+                $queued[] = [
+                    'user' => $waiter->user,
+                    'title' => 'Kabar Baik! Kamar Tersedia',
+                    'message' => $offerMsg,
+                    'setting' => 'notify_waiting_list',
+                ];
+            }
+
+            return $queued;
+        });
+
+        if ($sendWhatsApp) {
+            foreach ($dispatches as $item) {
+                try {
+                    $item['user']->notify(new GeneralNotification($item['title'], $item['message'], $item['setting']));
+                } catch (\Throwable $e) {
+                    Log::warning('Gagal mengirim notifikasi penawaran waiting list: ' . $e->getMessage());
+                }
+            }
+        }
+
+        return count($dispatches);
     }
 
     private static function hasSettledMidtransPayment(Bill $bill): bool

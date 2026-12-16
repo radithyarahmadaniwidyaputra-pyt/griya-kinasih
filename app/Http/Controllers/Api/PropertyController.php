@@ -18,6 +18,7 @@ class PropertyController extends Controller
     public function index(Request $request): JsonResponse
     {
         BookingExpiryService::processExpiredBookings();
+        BookingExpiryService::processExpiredWaitingLists();
         $query = Property::with(['images', 'facilities']);
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
@@ -48,6 +49,7 @@ class PropertyController extends Controller
     public function show(Property $property): JsonResponse
     {
         BookingExpiryService::processExpiredBookings();
+        BookingExpiryService::processExpiredWaitingLists($property->id);
         $property->refresh();
         $property->load(['images', 'facilities', 'topReview.user']);
         return ApiResponse::success(
@@ -96,6 +98,10 @@ class PropertyController extends Controller
             } elseif (($property->occupied_unit ?? 0) < ($property->unit ?? 0) && $property->status === PropertyStatus::FULL) {
                 $property->update(['status' => PropertyStatus::AVAILABLE]);
             }
+        }
+        $property->refresh();
+        if ($property->status === PropertyStatus::AVAILABLE) {
+            BookingExpiryService::offerAvailableUnitsToWaitingList($property);
         }
         if ($facilities !== null) {
             $property->facilities()->sync($facilities);

@@ -192,9 +192,9 @@ class SystemNotificationController extends Controller
                 $waEligibleCount++;
                 if ($waEnabled) {
                     $delivery = $notif->lastDeliveryResult();
-                    if (is_array($delivery) && empty($delivery['success'])) {
+                    if (!\App\Notifications\Channels\WhatsAppChannel::wasDelivered($delivery)) {
                         $waFailedCount++;
-                        $lastError = $delivery['error'] ?? 'Server OpenWA tidak terhubung.';
+                        $lastError = is_array($delivery) ? ($delivery['error'] ?? 'Pengiriman ke server OpenWA gagal.') : 'Channel WhatsApp tidak mengembalikan konfirmasi pengiriman.';
                     } else {
                         $waSentCount++;
                     }
@@ -222,6 +222,7 @@ class SystemNotificationController extends Controller
         }
 
         if ($waFailedCount > 0 && $waSentCount === 0) {
+            $reasonSummary = \App\Notifications\Channels\WhatsAppChannel::summarizeFailureReason(['error' => $lastError]);
             ActivityLog::log(
                 ActivityType::SYSTEM,
                 "Notifikasi sistem diproses (WhatsApp gagal).",
@@ -229,7 +230,7 @@ class SystemNotificationController extends Controller
             );
 
             return ApiResponse::success(
-                "Notifikasi in-app tersimpan untuk {$sentCount} pengguna, namun gagal dikirim via WhatsApp ke {$waFailedCount} penerima karena server OpenWA tidak terhubung.",
+                "Notifikasi in-app tersimpan untuk {$sentCount} pengguna, namun gagal dikirim via WhatsApp ke {$waFailedCount} penerima ({$reasonSummary}).",
                 [
                     'target_count' => $sentCount,
                     'whatsapp_sent' => 0,
@@ -242,14 +243,15 @@ class SystemNotificationController extends Controller
         }
 
         if ($waFailedCount > 0 && $waSentCount > 0) {
+            $reasonSummary = \App\Notifications\Channels\WhatsAppChannel::summarizeFailureReason(['error' => $lastError]);
             ActivityLog::log(
                 ActivityType::SYSTEM,
                 "Notifikasi sistem terkirim sebagian via WhatsApp.",
-                "Notifikasi '{$systemNotification->title}' terkirim via WhatsApp ke {$waSentCount} penerima dan gagal ke {$waFailedCount} penerima."
+                "Notifikasi '{$systemNotification->title}' terkirim via WhatsApp ke {$waSentCount} penerima dan gagal ke {$waFailedCount} penerima: {$lastError}"
             );
 
             return ApiResponse::success(
-                "Notifikasi WhatsApp terkirim ke {$waSentCount} penerima, namun gagal ke {$waFailedCount} dari {$waEligibleCount} pengguna (notifikasi in-app tetap tersimpan).",
+                "Notifikasi WhatsApp terkirim ke {$waSentCount} penerima, namun gagal ke {$waFailedCount} dari {$waEligibleCount} pengguna ({$reasonSummary}; notifikasi in-app tetap tersimpan).",
                 [
                     'target_count' => $sentCount,
                     'whatsapp_sent' => $waSentCount,

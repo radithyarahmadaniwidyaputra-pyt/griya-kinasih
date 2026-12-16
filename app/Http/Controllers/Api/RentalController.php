@@ -334,6 +334,10 @@ class RentalController extends Controller
             $rental->property->refresh();
             if ($rental->property->occupied_unit < $rental->property->unit && $rental->property->status === PropertyStatus::FULL) {
                 $rental->property->update(['status' => PropertyStatus::AVAILABLE]);
+                $rental->property->refresh();
+            }
+            if ($rental->property->status === PropertyStatus::AVAILABLE) {
+                BookingExpiryService::offerAvailableUnitsToWaitingList($rental->property);
             }
         }
 
@@ -390,35 +394,9 @@ class RentalController extends Controller
             }
         }
 
-        // Tawarkan ke antrean waiting list berikutnya jika ada
-        $nextInLine = \App\Models\WaitingList::with('user')
-            ->where('property_id', $rental->property_id)
-            ->where('status', \App\Enums\WaitingListStatus::WAITING)
-            ->oldest()
-            ->first();
-
-        if ($nextInLine) {
-            $offerDeadline = Carbon::now()->addHours(24);
-            $nextInLine->update([
-                'status' => \App\Enums\WaitingListStatus::OFFERED,
-                'offered_at' => Carbon::now(),
-                'confirmation_deadline_at' => $offerDeadline,
-            ]);
-
-            $offerMsg = "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$rental->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . $offerDeadline->translatedFormat('d F Y H:i') . ".";
-            SystemNotification::create([
-                'user_id' => $nextInLine->user->id,
-                'title' => 'Kabar Baik! Kamar Tersedia',
-                'message' => $offerMsg,
-                'type' => NotificationType::WAITING_LIST_UPDATE,
-                'target_audience' => 'single',
-            ]);
-
-            $nextInLine->user->notify(new GeneralNotification(
-                "Kabar Baik! Kamar Tersedia",
-                $offerMsg,
-                'notify_waiting_list'
-            ));
+        // Tawarkan ke antrean waiting list berikutnya secara FIFO bila properti tidak sedang MAINTENANCE dan ada slot bebas
+        if ($rental->property) {
+            BookingExpiryService::offerAvailableUnitsToWaitingList($rental->property->fresh());
         }
 
         \App\Models\ActivityLog::log(
@@ -427,9 +405,19 @@ class RentalController extends Controller
             "{$request->user()->name} membatalkan pemesanan rental {$rental->id} ({$rental->property->name}) sebelum melakukan pembayaran."
         );
 
+        $cancelMsg = "Halo {$request->user()->name}, pemesanan Anda untuk properti {$rental->property->name} telah berhasil dibatalkan. Anda dapat melakukan pemesanan ulang kapan saja.";
+        SystemNotification::create([
+            'user_id' => $rental->user_id,
+            'rental_id' => $rental->id,
+            'title' => 'Pemesanan Kamar Dibatalkan',
+            'message' => $cancelMsg,
+            'type' => NotificationType::RENTAL_UPDATE,
+            'target_audience' => 'single',
+        ]);
+
         $request->user()->notify(new GeneralNotification(
             "Pemesanan Kamar Dibatalkan",
-            "Halo {$request->user()->name}, pemesanan Anda untuk properti {$rental->property->name} telah berhasil dibatalkan. Anda dapat melakukan pemesanan ulang kapan saja.",
+            $cancelMsg,
             'notify_rental_expiry'
         ));
 

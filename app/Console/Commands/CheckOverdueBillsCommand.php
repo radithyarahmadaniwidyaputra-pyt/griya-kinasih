@@ -51,24 +51,8 @@ class CheckOverdueBillsCommand extends Command
                     }
                 }
 
-                $nextInLine = \App\Models\WaitingList::with('user')
-                    ->where('property_id', $rental->property_id)
-                    ->where('status', \App\Enums\WaitingListStatus::WAITING)
-                    ->oldest()
-                    ->first();
-
-                if ($nextInLine) {
-                    $nextInLine->update([
-                        'status' => \App\Enums\WaitingListStatus::OFFERED,
-                        'offered_at' => Carbon::now(),
-                        'confirmation_deadline_at' => Carbon::now()->addHours(24),
-                    ]);
-
-                    $nextInLine->user->notify(new GeneralNotification(
-                        "Kabar Baik! Kamar Tersedia",
-                        "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$rental->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . ".",
-                        'notify_waiting_list'
-                    ));
+                if ($rental->property && $rental->property->status !== \App\Enums\PropertyStatus::MAINTENANCE) {
+                    BookingExpiryService::offerAvailableUnitsToWaitingList($rental->property->fresh());
                 }
             }
 

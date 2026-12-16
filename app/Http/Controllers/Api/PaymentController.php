@@ -606,30 +606,11 @@ class PaymentController extends Controller
                     $property->refresh();
                     if ($property->occupied_unit < $property->unit && $property->status !== PropertyStatus::MAINTENANCE) {
                         $property->update(['status' => PropertyStatus::AVAILABLE]);
+                        $property->refresh();
                     }
 
-                    $nextInLine = WaitingList::with('user')
-                        ->where('property_id', $rental->property_id)
-                        ->where('status', WaitingListStatus::WAITING)
-                        ->oldest()
-                        ->first();
-
-                    if ($nextInLine && $nextInLine->user) {
-                        $nextInLine->update([
-                            'status' => WaitingListStatus::OFFERED,
-                            'offered_at' => Carbon::now(),
-                            'confirmation_deadline_at' => Carbon::now()->addHours(24),
-                        ]);
-
-                        $offerMsg = "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . ".";
-                        SystemNotification::create([
-                            'user_id' => $nextInLine->user->id,
-                            'title' => 'Kabar Baik! Kamar Tersedia',
-                            'message' => $offerMsg,
-                            'type' => NotificationType::WAITING_LIST_UPDATE,
-                            'target_audience' => 'single',
-                        ]);
-                        $nextInLine->user->notify(new GeneralNotification("Kabar Baik! Kamar Tersedia", $offerMsg, 'notify_waiting_list'));
+                    if ($property->status !== PropertyStatus::MAINTENANCE) {
+                        BookingExpiryService::offerAvailableUnitsToWaitingList($property);
                     }
                 }
             }

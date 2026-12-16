@@ -144,7 +144,85 @@ class WaitingListController extends Controller
 
     public function update(UpdateWaitingListRequest $request, WaitingList $waitingList): JsonResponse
     {
-        $waitingList->update($request->validated());
+        $validated = $request->validated();
+        $previousStatus = $waitingList->status;
+        $targetStatus = isset($validated['status'])
+            ? ($validated['status'] instanceof WaitingListStatus ? $validated['status'] : WaitingListStatus::from((string) $validated['status']))
+            : $previousStatus;
+
+        $notifyOffered = false;
+
+        $txError = \Illuminate\Support\Facades\DB::transaction(function () use ($waitingList, &$validated, $previousStatus, $targetStatus, &$notifyOffered) {
+            $lockedWl = WaitingList::lockForUpdate()->findOrFail($waitingList->id);
+            $property = \App\Models\Property::lockForUpdate()->findOrFail($lockedWl->property_id);
+
+            if ($targetStatus === WaitingListStatus::OFFERED && $previousStatus !== WaitingListStatus::OFFERED) {
+                if ($property->status === PropertyStatus::MAINTENANCE) {
+                    return ApiResponse::error('Properti sedang dalam pemeriksaan/perbaikan sehingga belum dapat ditawarkan.', null, 400);
+                }
+
+                $actualOccupied = \App\Models\Rental::where('property_id', $property->id)
+                    ->whereIn('status', [
+                        \App\Enums\RentalStatus::PAYMENT,
+                        \App\Enums\RentalStatus::PENDING,
+                        \App\Enums\RentalStatus::ACTIVE,
+                    ])
+                    ->count();
+                $effectiveOccupied = max((int) $property->occupied_unit, $actualOccupied);
+
+                $now = Carbon::now();
+                $otherActiveOffers = WaitingList::where('property_id', $property->id)
+                    ->where('id', '!=', $lockedWl->id)
+                    ->where('status', WaitingListStatus::OFFERED)
+                    ->where(function ($q) use ($now) {
+                        $q->whereNull('confirmation_deadline_at')
+                          ->orWhere('confirmation_deadline_at', '>=', $now);
+                    })
+                    ->count();
+
+                if (($effectiveOccupied + $otherActiveOffers) >= (int) $property->unit) {
+                    return ApiResponse::error('Seluruh unit properti masih terisi atau sedang ditawarkan ke pengantre lain.', null, 400);
+                }
+
+                $nowOffer = !empty($validated['offered_at'])
+                    ? Carbon::parse($validated['offered_at'])
+                    : Carbon::now();
+                $validated['offered_at'] = $nowOffer;
+                $validated['confirmation_deadline_at'] = !empty($validated['confirmation_deadline_at'])
+                    ? Carbon::parse($validated['confirmation_deadline_at'])
+                    : $nowOffer->copy()->addHours(BookingExpiryService::BOOKING_PAYMENT_HOURS);
+                $notifyOffered = true;
+            }
+
+            $lockedWl->update($validated);
+
+            return null;
+        });
+
+        if ($txError instanceof JsonResponse) {
+            return $txError;
+        }
+
+        $waitingList->refresh()->load(['user', 'property']);
+
+        if ($notifyOffered && $waitingList->user && $waitingList->property) {
+            $deadlineStr = Carbon::parse($waitingList->confirmation_deadline_at)->translatedFormat('d F Y H:i');
+            $offerMsg = "Halo {$waitingList->user->name}, giliran Anda telah tiba! Kamar {$waitingList->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum {$deadlineStr}.";
+            SystemNotification::create([
+                'user_id' => $waitingList->user->id,
+                'title' => 'Kabar Baik! Kamar Tersedia',
+                'message' => $offerMsg,
+                'type' => NotificationType::WAITING_LIST_UPDATE,
+                'target_audience' => 'single',
+            ]);
+            $waitingList->user->notify(new GeneralNotification('Kabar Baik! Kamar Tersedia', $offerMsg, 'notify_waiting_list'));
+        } elseif (
+            $previousStatus === WaitingListStatus::OFFERED
+            && !in_array($waitingList->status, [WaitingListStatus::OFFERED, WaitingListStatus::CONFIRMED], true)
+            && $waitingList->property
+        ) {
+            BookingExpiryService::offerAvailableUnitsToWaitingList($waitingList->property);
+        }
 
         return ApiResponse::success(
             'Data waiting list berhasil diperbarui.',
@@ -163,41 +241,14 @@ class WaitingListController extends Controller
         }
 
         $wasOffered = $waitingList->status === WaitingListStatus::OFFERED;
+        $waitingList->load('property');
 
         $waitingList->update([
             'status' => WaitingListStatus::CANCELLED,
         ]);
 
-        if ($wasOffered) {
-            $nextInLine = WaitingList::with('user')
-                ->where('property_id', $waitingList->property_id)
-                ->where('status', WaitingListStatus::WAITING)
-                ->oldest()
-                ->first();
-
-            if ($nextInLine) {
-                $offerDeadline = Carbon::now()->addHours(24);
-                $nextInLine->update([
-                    'status' => WaitingListStatus::OFFERED,
-                    'offered_at' => Carbon::now(),
-                    'confirmation_deadline_at' => $offerDeadline,
-                ]);
-
-                $offerMsg = "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$waitingList->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . $offerDeadline->translatedFormat('d F Y H:i') . ".";
-                SystemNotification::create([
-                    'user_id' => $nextInLine->user->id,
-                    'title' => 'Kabar Baik! Kamar Tersedia',
-                    'message' => $offerMsg,
-                    'type' => NotificationType::WAITING_LIST_UPDATE,
-                    'target_audience' => 'single',
-                ]);
-
-                $nextInLine->user->notify(new GeneralNotification(
-                    "Kabar Baik! Kamar Tersedia",
-                    $offerMsg,
-                    'notify_waiting_list'
-                ));
-            }
+        if ($wasOffered && $waitingList->property) {
+            BookingExpiryService::offerAvailableUnitsToWaitingList($waitingList->property);
         }
 
         return ApiResponse::success(
@@ -216,7 +267,7 @@ class WaitingListController extends Controller
             return ApiResponse::error('Status daftar tunggu tidak valid untuk dikonfirmasi.', null, 400);
         }
 
-        if ($waitingList->confirmation_deadline_at < Carbon::now()) {
+        if ($waitingList->confirmation_deadline_at !== null && $waitingList->confirmation_deadline_at < Carbon::now()) {
             return ApiResponse::error('Batas waktu konfirmasi telah habis.', null, 400);
         }
 
@@ -399,8 +450,9 @@ class WaitingListController extends Controller
         }
 
         $delivery = $notif->lastDeliveryResult();
-        if (is_array($delivery) && empty($delivery['success'])) {
-            $errDetail = $delivery['error'] ?? 'Server OpenWA tidak terhubung.';
+        if (!\App\Notifications\Channels\WhatsAppChannel::wasDelivered($delivery)) {
+            $errDetail = is_array($delivery) ? ($delivery['error'] ?? 'Pengiriman ke server OpenWA gagal.') : 'Channel WhatsApp tidak mengembalikan konfirmasi pengiriman.';
+            $reasonSummary = \App\Notifications\Channels\WhatsAppChannel::summarizeFailureReason(is_array($delivery) ? $delivery : ['error' => $errDetail]);
             \App\Models\ActivityLog::log(
                 \App\Enums\ActivityType::WAITING_LIST,
                 "Pemberitahuan manual waiting list dicatat (WhatsApp gagal).",
@@ -408,7 +460,7 @@ class WaitingListController extends Controller
             );
 
             return ApiResponse::success(
-                "Pemberitahuan antrean tersimpan di notifikasi in-app, namun gagal dikirim via WhatsApp karena server OpenWA tidak terhubung.",
+                "Pemberitahuan antrean tersimpan di notifikasi in-app, namun gagal dikirim via WhatsApp ({$reasonSummary}).",
                 [
                     'in_app_saved' => true,
                     'whatsapp_status' => 'failed',
@@ -483,9 +535,9 @@ class WaitingListController extends Controller
                     $delivery = $notif->lastDeliveryResult();
                     if (empty($wl->user->phone_number)) {
                         $noPhoneCount++;
-                    } elseif (is_array($delivery) && empty($delivery['success'])) {
+                    } elseif (!\App\Notifications\Channels\WhatsAppChannel::wasDelivered($delivery)) {
                         $waFailedCount++;
-                        $lastError = $delivery['error'] ?? 'Server OpenWA tidak terhubung.';
+                        $lastError = is_array($delivery) ? ($delivery['error'] ?? 'Pengiriman ke server OpenWA gagal.') : 'Channel WhatsApp tidak mengembalikan konfirmasi pengiriman.';
                     } else {
                         $waSentCount++;
                     }
@@ -513,6 +565,7 @@ class WaitingListController extends Controller
         }
 
         if ($waFailedCount > 0 && $waSentCount === 0) {
+            $reasonSummary = \App\Notifications\Channels\WhatsAppChannel::summarizeFailureReason(['error' => $lastError]);
             \App\Models\ActivityLog::log(
                 \App\Enums\ActivityType::WAITING_LIST,
                 "Broadcast notifikasi waiting list dicatat (WhatsApp gagal).",
@@ -520,7 +573,7 @@ class WaitingListController extends Controller
             );
 
             return ApiResponse::success(
-                "Pemberitahuan tersimpan di notifikasi in-app untuk {$count} pendaftar antrean, namun gagal dikirim via WhatsApp karena server OpenWA tidak terhubung.",
+                "Pemberitahuan tersimpan di notifikasi in-app untuk {$count} pendaftar antrean, namun gagal dikirim via WhatsApp ({$reasonSummary}).",
                 [
                     'in_app_count' => $count,
                     'whatsapp_sent' => 0,
@@ -533,14 +586,15 @@ class WaitingListController extends Controller
         }
 
         if ($waFailedCount > 0 && $waSentCount > 0) {
+            $reasonSummary = \App\Notifications\Channels\WhatsAppChannel::summarizeFailureReason(['error' => $lastError]);
             \App\Models\ActivityLog::log(
                 \App\Enums\ActivityType::WAITING_LIST,
                 "Broadcast notifikasi waiting list terkirim sebagian.",
-                "Notifikasi in-app tersimpan untuk {$count} pendaftar; WhatsApp terkirim ke {$waSentCount} penerima dan gagal ke {$waFailedCount} penerima."
+                "Notifikasi in-app tersimpan untuk {$count} pendaftar; WhatsApp terkirim ke {$waSentCount} penerima dan gagal ke {$waFailedCount} penerima: {$lastError}"
             );
 
             return ApiResponse::success(
-                "Pemberitahuan terkirim via WhatsApp ke {$waSentCount} pendaftar, namun gagal untuk {$waFailedCount} pendaftar (tersimpan di notifikasi in-app).",
+                "Pemberitahuan terkirim via WhatsApp ke {$waSentCount} pendaftar, namun gagal untuk {$waFailedCount} pendaftar ({$reasonSummary}; tersimpan di notifikasi in-app).",
                 [
                     'in_app_count' => $count,
                     'whatsapp_sent' => $waSentCount,
