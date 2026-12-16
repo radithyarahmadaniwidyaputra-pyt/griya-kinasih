@@ -71,6 +71,7 @@ class RentalController extends Controller
     public function store(StoreRentalRequest $request): JsonResponse
     {
         BookingExpiryService::processExpiredBookings();
+        BookingExpiryService::processExpiredWaitingLists($request->property_id);
 
         if ($request->user()->role === Role::USER && !$request->user()->isWhatsappVerified()) {
             return ApiResponse::error('Silakan verifikasi nomor WhatsApp Anda terlebih dahulu sebelum melakukan pemesanan.', null, 403);
@@ -99,6 +100,36 @@ class RentalController extends Controller
                     ]);
                 }
                 return ['error' => ApiResponse::error('Properti ini sudah penuh / tidak tersedia.', null, 400)];
+            }
+
+            $now = Carbon::now();
+            $userActiveOffer = \App\Models\WaitingList::where('property_id', $property->id)
+                ->where('user_id', $request->user()->id)
+                ->where('status', \App\Enums\WaitingListStatus::OFFERED)
+                ->where(function ($q) use ($now) {
+                    $q->whereNull('confirmation_deadline_at')
+                      ->orWhere('confirmation_deadline_at', '>=', $now);
+                })
+                ->lockForUpdate()
+                ->first();
+
+            $otherActiveOffersCount = \App\Models\WaitingList::where('property_id', $property->id)
+                ->where('user_id', '!=', $request->user()->id)
+                ->where('status', \App\Enums\WaitingListStatus::OFFERED)
+                ->where(function ($q) use ($now) {
+                    $q->whereNull('confirmation_deadline_at')
+                      ->orWhere('confirmation_deadline_at', '>=', $now);
+                })
+                ->count();
+
+            if (($effectiveOccupied + $otherActiveOffersCount) >= (int) $property->unit) {
+                return [
+                    'error' => ApiResponse::error(
+                        'Unit yang tersedia sedang ditawarkan kepada pengantre Waiting List (FIFO). Silakan mendaftar ke Waiting List.',
+                        null,
+                        400
+                    ),
+                ];
             }
 
             $endDate = $startDate->copy();
@@ -136,6 +167,10 @@ class RentalController extends Controller
                     : PropertyStatus::AVAILABLE,
             ]);
             $property->refresh();
+
+            if ($userActiveOffer) {
+                $userActiveOffer->update(['status' => \App\Enums\WaitingListStatus::CONFIRMED]);
+            }
 
             SystemNotification::create([
                 'user_id' => $request->user()->id,
@@ -246,9 +281,21 @@ class RentalController extends Controller
             "Tagihan {$newBill->id} dibuat untuk rental {$rental->id}."
         );
 
+        $notifTitle = "Tagihan Sewa Baru Diterbitkan";
+        $notifMsg = "Halo {$rental->user->name}, tagihan sewa berikutnya untuk kamar {$rental->property->name} periode " . $nextStart->translatedFormat('d M Y') . " s/d " . $nextEnd->translatedFormat('d M Y') . " sebesar Rp" . number_format($newBill->amount, 0, ',', '.') . " telah siap untuk dibayar. Batas pembayaran: " . $dueDate->translatedFormat('d M Y') . ".";
+
+        SystemNotification::create([
+            'user_id' => $rental->user_id,
+            'rental_id' => $rental->id,
+            'title' => $notifTitle,
+            'message' => $notifMsg,
+            'type' => NotificationType::PAYMENT_REMINDER,
+            'target_audience' => 'single',
+        ]);
+
         $rental->user->notify(new GeneralNotification(
-            "Tagihan Sewa Baru Diterbitkan",
-            "Halo {$rental->user->name}, tagihan sewa berikutnya untuk kamar {$rental->property->name} telah siap untuk dibayar. Batas pembayaran: " . $dueDate->translatedFormat('d M Y') . ".",
+            $notifTitle,
+            $notifMsg,
             'notify_bill'
         ));
 
@@ -351,15 +398,25 @@ class RentalController extends Controller
             ->first();
 
         if ($nextInLine) {
+            $offerDeadline = Carbon::now()->addHours(24);
             $nextInLine->update([
                 'status' => \App\Enums\WaitingListStatus::OFFERED,
                 'offered_at' => Carbon::now(),
-                'confirmation_deadline_at' => Carbon::now()->addHours(24),
+                'confirmation_deadline_at' => $offerDeadline,
+            ]);
+
+            $offerMsg = "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$rental->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . $offerDeadline->translatedFormat('d F Y H:i') . ".";
+            SystemNotification::create([
+                'user_id' => $nextInLine->user->id,
+                'title' => 'Kabar Baik! Kamar Tersedia',
+                'message' => $offerMsg,
+                'type' => NotificationType::WAITING_LIST_UPDATE,
+                'target_audience' => 'single',
             ]);
 
             $nextInLine->user->notify(new GeneralNotification(
                 "Kabar Baik! Kamar Tersedia",
-                "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$rental->property->name} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . Carbon::now()->addHours(24)->translatedFormat('d F Y H:i') . ".",
+                $offerMsg,
                 'notify_waiting_list'
             ));
         }

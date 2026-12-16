@@ -307,7 +307,7 @@
         function openEditModal(p) {
             deletedImages = [];
             var totalUnit = Number(p.unit || 1);
-            var availUnit = p.available_units !== undefined ? Number(p.available_units) : Math.max(0, totalUnit - Number(p.occupied_unit || 0));
+            var availUnit = Math.max(0, totalUnit - Number(p.occupied_unit || 0));
             document.getElementById('gk-ap-modal-title').textContent = 'Edit Properti';
             document.getElementById('gk-ap-id').value = p.id;
             document.getElementById('gk-ap-name').value = p.name || '';

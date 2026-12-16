@@ -11,6 +11,7 @@ class GeneralNotification extends Notification
     public string $title;
     public string $message;
     public ?string $settingKey;
+    public string $trackingId;
 
     /**
      * Create a new notification instance.
@@ -20,6 +21,12 @@ class GeneralNotification extends Notification
         $this->title = $title;
         $this->message = $message;
         $this->settingKey = $settingKey;
+        $this->trackingId = uniqid('wa_', true);
+    }
+
+    public function lastDeliveryResult(): ?array
+    {
+        return WhatsAppChannel::consumeResult($this->trackingId);
     }
 
     /**

@@ -4,12 +4,14 @@ namespace App\Console\Commands;
 
 use App\Enums\ActivityType;
 use App\Enums\BillStatus;
+use App\Enums\NotificationType;
 use App\Enums\PropertyDuration;
 use App\Enums\RentalStatus;
 use App\Helpers\GeneralNotification;
 use App\Models\ActivityLog;
 use App\Models\Bill;
 use App\Models\Rental;
+use App\Models\SystemNotification;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 
@@ -83,9 +85,21 @@ class GenerateRecurringBillsCommand extends Command
                 "Tagihan {$newBill->id} untuk sewaan {$rental->id} ({$rental->property->name}) diterbitkan kepada {$rental->user->name}."
             );
 
+            $notifTitle = "Tagihan Sewa Periode Baru Telah Terbit";
+            $notifMessage = "Halo {$rental->user->name}, tagihan sewa berikutnya untuk kamar {$rental->property->name} periode " . $nextStart->translatedFormat('d M Y') . " s/d " . $nextEnd->translatedFormat('d M Y') . " sebesar Rp" . number_format($newBill->amount, 0, ',', '.') . " telah diterbitkan. Silakan lakukan pembayaran sebelum " . $dueDate->translatedFormat('d M Y') . ".";
+
+            SystemNotification::create([
+                'user_id' => $rental->user_id,
+                'rental_id' => $rental->id,
+                'title' => $notifTitle,
+                'message' => $notifMessage,
+                'type' => NotificationType::PAYMENT_REMINDER,
+                'target_audience' => 'single',
+            ]);
+
             $rental->user->notify(new GeneralNotification(
-                "Tagihan Sewa Periode Baru Telah Terbit",
-                "Halo {$rental->user->name}, tagihan sewa berikutnya untuk kamar {$rental->property->name} periode " . $nextStart->translatedFormat('d M Y') . " s/d " . $nextEnd->translatedFormat('d M Y') . " sebesar Rp" . number_format($newBill->amount, 0, ',', '.') . " telah diterbitkan. Silakan lakukan pembayaran sebelum " . $dueDate->translatedFormat('d M Y') . ".",
+                $notifTitle,
+                $notifMessage,
                 'notify_bill'
             ));
         }

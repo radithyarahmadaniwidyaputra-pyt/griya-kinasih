@@ -11,6 +11,15 @@ class PropertyResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $now = \Carbon\Carbon::now();
+        $activeOfferedCount = \App\Models\WaitingList::where('property_id', $this->resource['id'])
+            ->where('status', \App\Enums\WaitingListStatus::OFFERED)
+            ->where(function ($q) use ($now) {
+                $q->whereNull('confirmation_deadline_at')
+                  ->orWhere('confirmation_deadline_at', '>=', $now);
+            })
+            ->count();
+
         return [
             'id' => $this->resource['id'],
             'name' => $this->resource['name'],
@@ -21,7 +30,8 @@ class PropertyResource extends JsonResource
             'status' => $this->resource['status'],
             'unit' => $this->resource['unit'],
             'occupied_unit' => $this->resource['occupied_unit'],
-            'available_units' => max(0, (int) ($this->resource['unit'] ?? 0) - (int) ($this->resource['occupied_unit'] ?? 0)),
+            'offered_units' => $activeOfferedCount,
+            'available_units' => max(0, (int) ($this->resource['unit'] ?? 0) - (int) ($this->resource['occupied_unit'] ?? 0) - $activeOfferedCount),
             'duration' => $this->resource['duration'],
             'average_rating' => $this->resource->reviews()->exists() ? round((float) $this->resource->reviews()->avg('rating'), 1) : 0,
             'reviews_count' => (int) $this->resource->reviews()->count(),

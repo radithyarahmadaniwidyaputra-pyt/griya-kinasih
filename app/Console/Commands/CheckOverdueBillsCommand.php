@@ -78,9 +78,20 @@ class CheckOverdueBillsCommand extends Command
                 "Tagihan {$bill->id} milik {$rental->user->name} sebesar Rp" . number_format($bill->amount, 0, ',', '.') . " melewati batas waktu."
             );
 
+            $overdueMsg = "Halo {$rental->user->name}, tagihan penyewaan Anda untuk kamar {$rental->property->name} sebesar Rp" . number_format($bill->amount, 0, ',', '.') . " telah melewati batas waktu jatuh tempo. Silakan segera lakukan pembayaran atau hubungi admin.";
+
+            \App\Models\SystemNotification::create([
+                'user_id' => $rental->user_id,
+                'rental_id' => $rental->id,
+                'title' => 'Tagihan Melewati Jatuh Tempo',
+                'message' => $overdueMsg,
+                'type' => \App\Enums\NotificationType::PAYMENT_REMINDER,
+                'target_audience' => 'single',
+            ]);
+
             $rental->user->notify(new GeneralNotification(
                 "Tagihan Melewati Jatuh Tempo",
-                "Halo {$rental->user->name}, tagihan penyewaan Anda untuk kamar {$rental->property->name} sebesar Rp" . number_format($bill->amount, 0, ',', '.') . " telah melewati batas waktu dan dibatalkan. Jika ada pertanyaan, hubungi admin.",
+                $overdueMsg,
                 'notify_bill'
             ));
         }

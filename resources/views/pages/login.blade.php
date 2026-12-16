@@ -90,11 +90,96 @@
                 showErr('Layanan Masuk dengan Google tidak tersedia saat ini. Muat ulang halaman untuk mencoba lagi.');
                 return;
             }
+
+            var authAttempt = null;
+            var focusPollTimer = null;
+            var cancelCheckTimer = null;
+
+            function clearAttemptTimers() {
+                if (focusPollTimer) {
+                    clearInterval(focusPollTimer);
+                    focusPollTimer = null;
+                }
+                if (cancelCheckTimer) {
+                    clearTimeout(cancelCheckTimer);
+                    cancelCheckTimer = null;
+                }
+            }
+
+            function hideErr() {
+                var box = document.getElementById('gk-login-error');
+                if (box) box.style.display = 'none';
+            }
+
+            function scheduleCancelEvaluation() {
+                if (!authAttempt || authAttempt.settled || !authAttempt.sawBlur) return;
+                if (cancelCheckTimer) clearTimeout(cancelCheckTimer);
+                cancelCheckTimer = setTimeout(function () {
+                    cancelCheckTimer = null;
+                    if (!authAttempt || authAttempt.settled) return;
+                    if (!document.hasFocus()) return;
+                    authAttempt.settled = true;
+                    clearAttemptTimers();
+                    showErr('Login dibatalkan. Anda menutup jendela login Google sebelum menyelesaikan autentikasi.');
+                }, 650);
+            }
+
+            function beginGoogleAuthAttempt(alreadyBlurred) {
+                clearAttemptTimers();
+                hideErr();
+                authAttempt = {
+                    startedAt: Date.now(),
+                    sawBlur: Boolean(alreadyBlurred) || !document.hasFocus(),
+                    settled: false
+                };
+
+                focusPollTimer = setInterval(function () {
+                    if (!authAttempt || authAttempt.settled) {
+                        clearAttemptTimers();
+                        return;
+                    }
+                    if (!document.hasFocus()) {
+                        authAttempt.sawBlur = true;
+                        if (cancelCheckTimer) {
+                            clearTimeout(cancelCheckTimer);
+                            cancelCheckTimer = null;
+                        }
+                    } else if (authAttempt.sawBlur && !cancelCheckTimer) {
+                        scheduleCancelEvaluation();
+                    }
+                }, 250);
+            }
+
+            window.addEventListener('blur', function () {
+                if (authAttempt && !authAttempt.settled) {
+                    authAttempt.sawBlur = true;
+                    if (cancelCheckTimer) {
+                        clearTimeout(cancelCheckTimer);
+                        cancelCheckTimer = null;
+                    }
+                    return;
+                }
+                var active = document.activeElement;
+                if (active && wrap && wrap.contains(active)) {
+                    beginGoogleAuthAttempt(true);
+                }
+            });
+
+            window.addEventListener('focus', function () {
+                if (authAttempt && !authAttempt.settled && authAttempt.sawBlur) {
+                    scheduleCancelEvaluation();
+                }
+            });
+
             window.google.accounts.id.initialize({
                 client_id: clientId,
+                ux_mode: 'popup',
                 callback: async function (response) {
-                    var box = document.getElementById('gk-login-error');
-                    if (box) box.style.display = 'none';
+                    if (authAttempt) {
+                        authAttempt.settled = true;
+                    }
+                    clearAttemptTimers();
+                    hideErr();
                     var res = await GK.api('/auth/google', {
                         method: 'POST',
                         body: { token: response.credential }
@@ -105,17 +190,7 @@
                         showErr(GK.firstError(res));
                     }
                 },
-                auto_select: false,
-                error_callback: function (err) {
-                    var type = (err && err.type) ? String(err.type) : '';
-                    if (type === 'popup_closed') {
-                        showErr('Login Google dibatalkan. Silakan coba masuk kembali.');
-                    } else if (type === 'popup_failed_to_open') {
-                        showErr('Popup login Google gagal dibuka. Izinkan popup pada browser lalu coba lagi.');
-                    } else {
-                        showErr('Autentikasi Google gagal atau dibatalkan.');
-                    }
-                }
+                auto_select: false
             });
             wrap.innerHTML = '';
             window.google.accounts.id.renderButton(wrap, {
@@ -125,7 +200,10 @@
                 text: 'signin_with',
                 shape: 'rectangular',
                 locale: 'id',
-                width: 260
+                width: 260,
+                click_listener: function () {
+                    beginGoogleAuthAttempt(false);
+                }
             });
         }, function () {
             var wrap = document.getElementById('gk-google-btn-wrap');

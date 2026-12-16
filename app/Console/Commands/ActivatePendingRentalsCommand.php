@@ -40,9 +40,20 @@ class ActivatePendingRentalsCommand extends Command
                     "Penyewaan {$rental->property->name} oleh {$rental->user->name} telah aktif."
                 );
 
+                $activeMsg = "Halo {$rental->user->name}, masa penyewaan Anda untuk {$rental->property->name} telah dimulai hari ini. Semoga Anda nyaman berada di Griya Kinasih!";
+
+                \App\Models\SystemNotification::create([
+                    'user_id' => $rental->user_id,
+                    'rental_id' => $rental->id,
+                    'title' => 'Penyewaan Kamar Anda Telah Aktif',
+                    'message' => $activeMsg,
+                    'type' => \App\Enums\NotificationType::RENTAL_UPDATE,
+                    'target_audience' => 'single',
+                ]);
+
                 $rental->user->notify(new GeneralNotification(
                     "Penyewaan Kamar Anda Telah Aktif",
-                    "Halo {$rental->user->name}, masa penyewaan Anda untuk {$rental->property->name} telah dimulai hari ini. Semoga Anda nyaman berada di Griya Kinasih!",
+                    $activeMsg,
                     'notify_rental_expiry'
                 ));
             }

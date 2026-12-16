@@ -118,23 +118,78 @@ class BillController extends Controller
             'target_audience' => 'single',
         ]);
 
-        $user->notify(new GeneralNotification($title, $message, 'notify_bill'));
+        $notif = new GeneralNotification($title, $message, 'notify_bill');
+        $user->notify($notif);
 
         $contactTarget = $user->phone_number ?: $user->name;
+
+        if (!WhatsAppService::isNotificationEnabled('notify_bill')) {
+            ActivityLog::log(
+                ActivityType::BILL,
+                "Pengingat tagihan dicatat (WA nonaktif).",
+                "Notifikasi in-app pengingat tagihan {$bill->id} dicatat untuk {$user->name} ({$contactTarget}); pengiriman WhatsApp sedang nonaktif."
+            );
+
+            return ApiResponse::success(
+                "Pengingat tagihan {$bill->id} dicatat di notifikasi sistem (notifikasi WhatsApp tagihan sedang nonaktif di Pengaturan).",
+                [
+                    'in_app_saved' => true,
+                    'whatsapp_status' => 'disabled',
+                    'whatsapp_delivered' => false,
+                ]
+            );
+        }
+
+        if (empty($user->phone_number)) {
+            ActivityLog::log(
+                ActivityType::BILL,
+                "Pengingat tagihan dicatat (tanpa nomor WA).",
+                "Notifikasi in-app pengingat tagihan {$bill->id} dicatat untuk {$user->name} (belum memiliki nomor WhatsApp terdaftar)."
+            );
+
+            return ApiResponse::success(
+                "Pengingat tagihan {$bill->id} dicatat di notifikasi sistem (penyewa belum memiliki nomor WhatsApp terdaftar).",
+                [
+                    'in_app_saved' => true,
+                    'whatsapp_status' => 'no_phone',
+                    'whatsapp_delivered' => false,
+                ]
+            );
+        }
+
+        $delivery = $notif->lastDeliveryResult();
+        if (is_array($delivery) && empty($delivery['success'])) {
+            $errDetail = $delivery['error'] ?? 'Server OpenWA tidak terhubung.';
+            ActivityLog::log(
+                ActivityType::BILL,
+                "Pengingat tagihan dicatat (pengiriman WhatsApp gagal).",
+                "Notifikasi in-app tagihan {$bill->id} untuk {$user->name} ({$contactTarget}) tersimpan, namun pengiriman WhatsApp gagal: {$errDetail}"
+            );
+
+            return ApiResponse::success(
+                "Pengingat tagihan {$bill->id} tersimpan di notifikasi in-app, namun gagal dikirim via WhatsApp karena server OpenWA tidak terhubung.",
+                [
+                    'in_app_saved' => true,
+                    'whatsapp_status' => 'failed',
+                    'whatsapp_delivered' => false,
+                    'whatsapp_error' => $errDetail,
+                ]
+            );
+        }
+
         ActivityLog::log(
             ActivityType::BILL,
             "Pengingat tagihan dikirim.",
             "Admin mengirimkan pengingat pembayaran tagihan {$bill->id} via WhatsApp ke penyewa {$user->name} ({$contactTarget})."
         );
 
-        if (!WhatsAppService::isNotificationEnabled('notify_bill')) {
-            return ApiResponse::success("Pengingat tagihan {$bill->id} dicatat di notifikasi sistem (notifikasi WhatsApp tagihan sedang nonaktif di Pengaturan).");
-        }
-
-        if (empty($user->phone_number)) {
-            return ApiResponse::success("Pengingat tagihan {$bill->id} dicatat di notifikasi sistem (penyewa belum memiliki nomor WhatsApp terdaftar).");
-        }
-
-        return ApiResponse::success("Pengingat pembayaran tagihan {$bill->id} berhasil dikirimkan via WhatsApp ke {$user->phone_number}.");
+        return ApiResponse::success(
+            "Pengingat pembayaran tagihan {$bill->id} berhasil dikirimkan via WhatsApp ke {$user->phone_number}.",
+            [
+                'in_app_saved' => true,
+                'whatsapp_status' => 'sent',
+                'whatsapp_delivered' => true,
+            ]
+        );
     }
 }

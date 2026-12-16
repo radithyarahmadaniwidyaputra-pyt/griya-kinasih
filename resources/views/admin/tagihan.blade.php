@@ -86,11 +86,18 @@
         var filterStatus = '';
         var filterSearch = '';
 
+        function resolveWaToastType(res) {
+            var st = res && res.data && res.data.whatsapp_status;
+            if (st === 'failed' || st === 'partial') return 'error';
+            if (st === 'disabled' || st === 'no_phone') return 'info';
+            return 'success';
+        }
+
         async function sendRemind(billId, btn) {
             if (btn) btn.disabled = true;
             var res = await GK.api('/bills/' + encodeURIComponent(billId) + '/remind', { method: 'POST' });
             if (btn) btn.disabled = false;
-            if (res.ok) GK.toast(res.message || 'Pengingat terkirim.', 'success');
+            if (res.ok) GK.toast(res.message || 'Pengingat terkirim.', resolveWaToastType(res));
             else GK.toast(GK.firstError(res), 'error');
         }
 

@@ -371,6 +371,141 @@ class BookingExpiryService
         ];
     }
 
+    /**
+     * Proses penawaran Waiting List (OFFERED) yang sudah melewati confirmation_deadline_at
+     * dan limpahkan giliran secara FIFO ke pengantre WAITING berikutnya.
+     */
+    public static function processExpiredWaitingLists(?string $propertyId = null, bool $sendWhatsApp = true): int
+    {
+        $now = Carbon::now();
+
+        $query = WaitingList::where('status', WaitingListStatus::OFFERED)
+            ->whereNotNull('confirmation_deadline_at')
+            ->where('confirmation_deadline_at', '<', $now);
+
+        if ($propertyId !== null) {
+            $query->where('property_id', $propertyId);
+        }
+
+        if (!$query->exists()) {
+            return 0;
+        }
+
+        $expiredItems = WaitingList::with(['user', 'property'])
+            ->where('status', WaitingListStatus::OFFERED)
+            ->whereNotNull('confirmation_deadline_at')
+            ->where('confirmation_deadline_at', '<', $now)
+            ->when($propertyId !== null, fn ($q) => $q->where('property_id', $propertyId))
+            ->orderBy('offered_at')
+            ->get();
+
+        $processed = 0;
+        $notificationsToDispatch = [];
+
+        DB::transaction(function () use ($expiredItems, &$processed, &$notificationsToDispatch) {
+            foreach ($expiredItems as $candidate) {
+                $wl = WaitingList::with(['user', 'property'])->lockForUpdate()->find($candidate->id);
+                if (!$wl || $wl->status !== WaitingListStatus::OFFERED || !$wl->confirmation_deadline_at || $wl->confirmation_deadline_at->gte(Carbon::now())) {
+                    continue;
+                }
+
+                $wl->update(['status' => WaitingListStatus::EXPIRED]);
+                $processed++;
+
+                $propName = $wl->property?->name ?? 'Properti Griya Kinasih';
+                $userName = $wl->user?->name ?? 'Pengguna';
+
+                ActivityLog::log(
+                    ActivityType::WAITING_LIST,
+                    'Penawaran waiting list telah kedaluwarsa.',
+                    "Penawaran kamar {$propName} untuk {$userName} telah melewati batas waktu konfirmasi."
+                );
+
+                if ($wl->user) {
+                    $expMsg = "Halo {$wl->user->name}, batas waktu konfirmasi untuk tawaran kamar {$propName} telah habis. Status waiting list Anda telah kedaluwarsa.";
+                    SystemNotification::create([
+                        'user_id' => $wl->user->id,
+                        'title' => 'Tawaran Kamar Kedaluwarsa',
+                        'message' => $expMsg,
+                        'type' => NotificationType::WAITING_LIST_UPDATE,
+                        'target_audience' => 'single',
+                    ]);
+                    $notificationsToDispatch[] = [
+                        'user' => $wl->user,
+                        'title' => 'Tawaran Kamar Kedaluwarsa',
+                        'message' => $expMsg,
+                        'setting' => 'notify_waiting_list',
+                    ];
+                }
+
+                $property = Property::lockForUpdate()->find($wl->property_id);
+                if (!$property || $property->status === PropertyStatus::MAINTENANCE) {
+                    continue;
+                }
+
+                $nowInner = Carbon::now();
+                $activeOffers = WaitingList::where('property_id', $property->id)
+                    ->where('status', WaitingListStatus::OFFERED)
+                    ->where(function ($q) use ($nowInner) {
+                        $q->whereNull('confirmation_deadline_at')
+                          ->orWhere('confirmation_deadline_at', '>=', $nowInner);
+                    })
+                    ->count();
+
+                if (((int) $property->occupied_unit + $activeOffers) < (int) $property->unit) {
+                    $nextInLine = WaitingList::with('user')
+                        ->where('property_id', $wl->property_id)
+                        ->where('status', WaitingListStatus::WAITING)
+                        ->oldest()
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($nextInLine && $nextInLine->user) {
+                        $deadline = $nowInner->copy()->addHours(self::BOOKING_PAYMENT_HOURS);
+                        $nextInLine->update([
+                            'status' => WaitingListStatus::OFFERED,
+                            'offered_at' => $nowInner,
+                            'confirmation_deadline_at' => $deadline,
+                        ]);
+
+                        ActivityLog::log(
+                            ActivityType::WAITING_LIST,
+                            'Kamar tersedia, penawaran lanjut dikirim.',
+                            "Kamar {$propName} dilimpahkan tawarannya ke {$nextInLine->user->name}."
+                        );
+
+                        $offerMsg = "Halo {$nextInLine->user->name}, giliran Anda telah tiba! Kamar {$propName} sekarang tersedia. Silakan lakukan konfirmasi di aplikasi sebelum " . $deadline->translatedFormat('d F Y H:i') . '.';
+                        SystemNotification::create([
+                            'user_id' => $nextInLine->user->id,
+                            'title' => 'Kabar Baik! Kamar Tersedia',
+                            'message' => $offerMsg,
+                            'type' => NotificationType::WAITING_LIST_UPDATE,
+                            'target_audience' => 'single',
+                        ]);
+                        $notificationsToDispatch[] = [
+                            'user' => $nextInLine->user,
+                            'title' => 'Kabar Baik! Kamar Tersedia',
+                            'message' => $offerMsg,
+                            'setting' => 'notify_waiting_list',
+                        ];
+                    }
+                }
+            }
+        });
+
+        if ($sendWhatsApp) {
+            foreach ($notificationsToDispatch as $item) {
+                try {
+                    $item['user']->notify(new GeneralNotification($item['title'], $item['message'], $item['setting']));
+                } catch (\Throwable $e) {
+                    Log::warning('Gagal mengirim notifikasi waiting list expired/handoff: ' . $e->getMessage());
+                }
+            }
+        }
+
+        return $processed;
+    }
+
     private static function hasSettledMidtransPayment(Bill $bill): bool
     {
         $serverKey = config('services.midtrans.server_key');

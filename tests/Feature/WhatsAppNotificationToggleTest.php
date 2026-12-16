@@ -122,6 +122,7 @@ class WhatsAppNotificationToggleTest extends TestCase
                         'property_id' => $prop->id,
                         'start_date' => Carbon::today()->toDateString(),
                         'duration_count' => 1,
+                        'agreed' => true,
                     ])->assertStatus(201);
             },
             'notify_bill' => function () {

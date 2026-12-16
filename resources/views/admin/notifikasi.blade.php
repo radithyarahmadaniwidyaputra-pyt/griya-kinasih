@@ -107,8 +107,13 @@
                     b.disabled = true;
                     var sr = await GK.api('/system-notifications/' + encodeURIComponent(b.dataset.sendId) + '/send', { method: 'POST' });
                     b.disabled = false;
-                    if (sr.ok) GK.toast(sr.message || 'Notifikasi dikirim.', 'success');
-                    else GK.toast(GK.firstError(sr), 'error');
+                    if (sr.ok) {
+                        var st = sr.data && sr.data.whatsapp_status;
+                        var tType = (st === 'failed' || st === 'partial') ? 'error' : ((st === 'disabled' || st === 'no_phone') ? 'info' : 'success');
+                        GK.toast(sr.message || 'Notifikasi dikirim.', tType);
+                    } else {
+                        GK.toast(GK.firstError(sr), 'error');
+                    }
                 });
             });
 
@@ -154,7 +159,9 @@
                 if (!sr.ok) {
                     GK.toast('Notifikasi tersimpan, namun kirim broadcast: ' + GK.firstError(sr), 'info');
                 } else {
-                    GK.toast(sr.message || 'Notifikasi dibuat & dikirim.', 'success');
+                    var st = sr.data && sr.data.whatsapp_status;
+                    var tType = (st === 'failed' || st === 'partial') ? 'error' : ((st === 'disabled' || st === 'no_phone') ? 'info' : 'success');
+                    GK.toast(sr.message || 'Notifikasi dibuat & dikirim.', tType);
                 }
             } else if (res.ok) {
                 GK.toast('Draft notifikasi berhasil dibuat.', 'success');

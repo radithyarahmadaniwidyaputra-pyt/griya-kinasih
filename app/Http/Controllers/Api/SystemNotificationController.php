@@ -173,33 +173,128 @@ class SystemNotificationController extends Controller
             return ApiResponse::error('Tidak ada target penerima yang ditemukan untuk notifikasi ini.', null, 404);
         }
 
+        $waEnabled = WhatsAppService::isNotificationEnabled();
         $sentCount = 0;
         $waEligibleCount = 0;
+        $waSentCount = 0;
+        $waFailedCount = 0;
+        $lastError = null;
+
         foreach ($targets->unique('id') as $targetUser) {
-            $targetUser->notify(new GeneralNotification(
+            $notif = new GeneralNotification(
                 $systemNotification->title,
                 $systemNotification->message
-            ));
+            );
+            $targetUser->notify($notif);
             $sentCount++;
+
             if (!empty($targetUser->phone_number)) {
                 $waEligibleCount++;
+                if ($waEnabled) {
+                    $delivery = $notif->lastDeliveryResult();
+                    if (is_array($delivery) && empty($delivery['success'])) {
+                        $waFailedCount++;
+                        $lastError = $delivery['error'] ?? 'Server OpenWA tidak terhubung.';
+                    } else {
+                        $waSentCount++;
+                    }
+                }
             }
+        }
+
+        if (!$waEnabled) {
+            ActivityLog::log(
+                ActivityType::SYSTEM,
+                "Notifikasi sistem diproses (WA nonaktif).",
+                "Notifikasi '{$systemNotification->title}' tersedia di in-app untuk {$sentCount} penerima; pengiriman WhatsApp sedang nonaktif."
+            );
+
+            return ApiResponse::success(
+                "Notifikasi diproses untuk {$sentCount} pengguna (pengiriman WhatsApp sedang dinonaktifkan di Pengaturan OpenWA).",
+                [
+                    'target_count' => $sentCount,
+                    'whatsapp_sent' => 0,
+                    'whatsapp_failed' => 0,
+                    'whatsapp_status' => 'disabled',
+                    'whatsapp_delivered' => false,
+                ]
+            );
+        }
+
+        if ($waFailedCount > 0 && $waSentCount === 0) {
+            ActivityLog::log(
+                ActivityType::SYSTEM,
+                "Notifikasi sistem diproses (WhatsApp gagal).",
+                "Notifikasi '{$systemNotification->title}' tersimpan di in-app untuk {$sentCount} penerima, namun gagal dikirim via WhatsApp ke {$waFailedCount} penerima: {$lastError}"
+            );
+
+            return ApiResponse::success(
+                "Notifikasi in-app tersimpan untuk {$sentCount} pengguna, namun gagal dikirim via WhatsApp ke {$waFailedCount} penerima karena server OpenWA tidak terhubung.",
+                [
+                    'target_count' => $sentCount,
+                    'whatsapp_sent' => 0,
+                    'whatsapp_failed' => $waFailedCount,
+                    'whatsapp_status' => 'failed',
+                    'whatsapp_delivered' => false,
+                    'whatsapp_error' => $lastError,
+                ]
+            );
+        }
+
+        if ($waFailedCount > 0 && $waSentCount > 0) {
+            ActivityLog::log(
+                ActivityType::SYSTEM,
+                "Notifikasi sistem terkirim sebagian via WhatsApp.",
+                "Notifikasi '{$systemNotification->title}' terkirim via WhatsApp ke {$waSentCount} penerima dan gagal ke {$waFailedCount} penerima."
+            );
+
+            return ApiResponse::success(
+                "Notifikasi WhatsApp terkirim ke {$waSentCount} penerima, namun gagal ke {$waFailedCount} dari {$waEligibleCount} pengguna (notifikasi in-app tetap tersimpan).",
+                [
+                    'target_count' => $sentCount,
+                    'whatsapp_sent' => $waSentCount,
+                    'whatsapp_failed' => $waFailedCount,
+                    'whatsapp_status' => 'partial',
+                    'whatsapp_delivered' => false,
+                    'whatsapp_error' => $lastError,
+                ]
+            );
+        }
+
+        if ($waEligibleCount === 0) {
+            ActivityLog::log(
+                ActivityType::SYSTEM,
+                "Notifikasi sistem diproses (tanpa nomor WA).",
+                "Notifikasi '{$systemNotification->title}' tersimpan di in-app untuk {$sentCount} penerima (tidak ada nomor WhatsApp terdaftar)."
+            );
+
+            return ApiResponse::success(
+                "Notifikasi in-app tersimpan untuk {$sentCount} pengguna (penerima belum memiliki nomor WhatsApp terdaftar).",
+                [
+                    'target_count' => $sentCount,
+                    'whatsapp_sent' => 0,
+                    'whatsapp_failed' => 0,
+                    'whatsapp_status' => 'no_phone',
+                    'whatsapp_delivered' => false,
+                ]
+            );
         }
 
         ActivityLog::log(
             ActivityType::SYSTEM,
             "Notifikasi sistem dikirimkan.",
-            "Notifikasi '{$systemNotification->title}' diproses untuk {$sentCount} penerima via WhatsApp (OpenWA)."
+            "Notifikasi '{$systemNotification->title}' berhasil dikirimkan via WhatsApp (OpenWA) ke {$waSentCount} dari {$sentCount} penerima."
         );
 
-        if (!WhatsAppService::isNotificationEnabled()) {
-            return ApiResponse::success(
-                "Notifikasi diproses untuk {$sentCount} pengguna (pengiriman WhatsApp sedang dinonaktifkan di Pengaturan OpenWA)."
-            );
-        }
-
         return ApiResponse::success(
-            "Notifikasi berhasil dikirimkan via WhatsApp (OpenWA) ke {$waEligibleCount} dari {$sentCount} pengguna terdaftar."
+            "Notifikasi berhasil dikirimkan via WhatsApp (OpenWA) ke {$waSentCount} dari {$sentCount} pengguna terdaftar.",
+            [
+                'target_count' => $sentCount,
+                'whatsapp_sent' => $waSentCount,
+                'whatsapp_failed' => 0,
+                'whatsapp_status' => 'sent',
+                'whatsapp_delivered' => true,
+            ]
         );
     }
 

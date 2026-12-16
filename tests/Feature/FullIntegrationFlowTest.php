@@ -99,6 +99,7 @@ class FullIntegrationFlowTest extends TestCase
             'property_id' => $propId,
             'start_date' => Carbon::today()->toDateString(),
             'duration_count' => 2,
+            'agreed' => true,
         ]);
         $book->assertStatus(201);
 
@@ -127,6 +128,7 @@ class FullIntegrationFlowTest extends TestCase
             'property_id' => $ruko->id,
             'start_date' => $start->toDateString(),
             'duration_count' => 2,
+            'agreed' => true,
         ]);
 
         $res->assertStatus(201);
@@ -155,6 +157,7 @@ class FullIntegrationFlowTest extends TestCase
             'property_id' => $kos->id,
             'start_date' => Carbon::today()->toDateString(),
             'duration_count' => 1,
+            'agreed' => true,
         ]);
         $book->assertStatus(201);
         $rentalId = $book->json('data.id');

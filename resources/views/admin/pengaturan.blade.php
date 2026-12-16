@@ -212,24 +212,6 @@
                 }
             });
 
-            if (r.ok && (contactName || contactPhone)) {
-                var profileBody = {};
-                if (contactName.length >= 2) profileBody.name = contactName;
-                if (/^(?:\+?62|0)8[0-9]{8,11}$/.test(contactPhone.replace(/[\s\-\.\(\)]+/g, ''))) {
-                    profileBody.phone_number = contactPhone;
-                }
-                if (Object.keys(profileBody).length) {
-                    var pr = await GK.api('/profile', { method: 'PATCH', body: profileBody });
-                    if (pr.ok && pr.data) {
-                        await GK.setSession(GK.getToken(), pr.data);
-                        var av = document.getElementById('gk-admin-avatar');
-                        var nm = document.getElementById('gk-admin-name');
-                        if (av) av.textContent = GK.initials(pr.data.name);
-                        if (nm) nm.textContent = pr.data.name || contactName;
-                    }
-                }
-            }
-
             this.disabled = false;
             if (r.ok) GK.toast('Informasi pengelola dan kontak disimpan.', 'success');
             else GK.toast(GK.firstError(r), 'error');

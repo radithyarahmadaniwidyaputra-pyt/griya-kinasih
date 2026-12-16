@@ -147,8 +147,13 @@
                     btn.disabled = true;
                     var res = await GK.api('/waiting-lists/' + encodeURIComponent(btn.dataset.notWl) + '/notify', { method: 'POST' });
                     btn.disabled = false;
-                    if (res.ok) GK.toast(res.message || 'Notifikasi dikirim.', 'success');
-                    else GK.toast(GK.firstError(res), 'error');
+                    if (res.ok) {
+                        var st = res.data && res.data.whatsapp_status;
+                        var tType = (st === 'failed' || st === 'partial') ? 'error' : ((st === 'disabled' || st === 'no_phone') ? 'info' : 'success');
+                        GK.toast(res.message || 'Notifikasi dikirim.', tType);
+                    } else {
+                        GK.toast(GK.firstError(res), 'error');
+                    }
                 });
             });
         }
@@ -175,8 +180,13 @@
             this.disabled = true;
             var res = await GK.api('/waiting-lists/notify-all', { method: 'POST' });
             this.disabled = false;
-            if (res.ok) GK.toast(res.message || 'Broadcast terkirim.', 'success');
-            else GK.toast(GK.firstError(res), res.status === 404 ? 'info' : 'error');
+            if (res.ok) {
+                var st = res.data && res.data.whatsapp_status;
+                var tType = (st === 'failed' || st === 'partial') ? 'error' : ((st === 'disabled' || st === 'no_phone') ? 'info' : 'success');
+                GK.toast(res.message || 'Broadcast terkirim.', tType);
+            } else {
+                GK.toast(GK.firstError(res), res.status === 404 ? 'info' : 'error');
+            }
         });
 
         async function loadWL() {
