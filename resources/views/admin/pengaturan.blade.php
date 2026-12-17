@@ -99,8 +99,11 @@
                     <input type="text" id="setting-openwa-url" placeholder="http://localhost:8080">
                 </div>
                 <div class="settings-field">
-                    <label>OpenWA API Key (opsional)</label>
-                    <input type="text" id="setting-openwa-key" placeholder="API Key">
+                    <label for="setting-openwa-key">OpenWA API Key (opsional)</label>
+                    <div style="display:flex;gap:8px;align-items:center">
+                        <input type="password" id="setting-openwa-key" placeholder="API Key" autocomplete="new-password" style="flex:1">
+                        <button type="button" class="btn-admin-outline" id="gk-toggle-openwa-key" style="height:42px;padding:0 12px;white-space:nowrap">Tampilkan</button>
+                    </div>
                 </div>
                 <div class="settings-field">
                     <label for="setting-openwa-bot-number">Nomor WhatsApp Bot OpenWA</label>
@@ -179,6 +182,17 @@
                 if (dict[el.dataset.notifyKey] !== 'false') el.classList.add('on');
             });
             updateGatewayCard();
+        }
+
+        var toggleKeyBtn = document.getElementById('gk-toggle-openwa-key');
+        if (toggleKeyBtn) {
+            toggleKeyBtn.addEventListener('click', function () {
+                var keyInput = document.getElementById('setting-openwa-key');
+                if (!keyInput) return;
+                var isMasked = keyInput.type === 'password';
+                keyInput.type = isMasked ? 'text' : 'password';
+                toggleKeyBtn.textContent = isMasked ? 'Sembunyikan' : 'Tampilkan';
+            });
         }
 
         document.getElementById('toggle-gateway').addEventListener('click', async function () {

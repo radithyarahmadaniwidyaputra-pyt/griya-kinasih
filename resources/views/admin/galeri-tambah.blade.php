@@ -21,10 +21,10 @@
                     <div class="galeri-upload-placeholder" id="uploadPlaceholder">
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                         <p class="upload-title">Unggah satu atau beberapa foto</p>
-                        <p class="upload-hint">JPG atau PNG &middot; Maksimal 10 MB per foto</p>
+                        <p class="upload-hint">JPG, PNG, atau WEBP &middot; Maksimal 5 MB per foto</p>
                         <button type="button" class="btn-admin-primary" style="margin-top:12px" onclick="event.stopPropagation();document.getElementById('uploadInput').click()">Pilih Foto</button>
                     </div>
-                    <input type="file" name="photos[]" id="uploadInput" accept="image/jpeg,image/png" multiple style="display:none" onchange="handleUpload(this)">
+                    <input type="file" name="photos[]" id="uploadInput" accept="image/jpeg,image/png,image/webp" multiple style="display:none" onchange="handleUpload(this)">
                 </div>
 
                 @if($errors->any())

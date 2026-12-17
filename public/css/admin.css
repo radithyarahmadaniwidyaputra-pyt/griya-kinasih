@@ -125,8 +125,9 @@ img{display:block;max-width:100%}
 .modal-close:hover{color:#182230}
 .modal-field{margin-top:16px}
 .modal-field label{display:block;font-size:12px;font-weight:600;color:#344054;margin-bottom:6px}
-.modal-field input,.modal-field textarea,.modal-field select{width:100%;height:44px;padding:0 14px;border:1px solid #d0d5dd;border-radius:8px;font-size:14px;color:#182230;outline:none;background:#fff}
-.modal-field input:focus,.modal-field textarea:focus,.modal-field select:focus{border-color:#1f653e}
+.modal-field input:not([type="checkbox"]):not([type="radio"]),.modal-field textarea,.modal-field select{width:100%;height:44px;padding:0 14px;border:1px solid #d0d5dd;border-radius:8px;font-size:14px;color:#182230;outline:none;background:#fff}
+.modal-field input[type="checkbox"],.modal-field input[type="radio"]{width:16px;height:16px;min-width:16px;flex:0 0 16px;padding:0;margin:0;accent-color:#1f653e;cursor:pointer}
+.modal-field input:not([type="checkbox"]):not([type="radio"]):focus,.modal-field textarea:focus,.modal-field select:focus{border-color:#1f653e}
 .modal-field textarea{height:96px;padding:12px 14px;resize:vertical}
 .modal-field input[readonly]{background:#f9fafb;color:#475467}
 .modal-row{display:flex;gap:16px}

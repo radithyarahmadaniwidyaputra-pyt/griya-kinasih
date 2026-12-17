@@ -153,6 +153,14 @@ class PageController extends Controller
             abort(403, 'Anda tidak memiliki akses ke invoice ini.');
         }
 
+        if ($payment->status !== \App\Enums\PaymentStatus::SUCCESS) {
+            $fallback = $user->role === Role::ADMIN
+                ? route('admin.pembayaran')
+                : route('detail-pembayaran', ['id' => $payment->id]);
+
+            return redirect($fallback)->with('error', 'Invoice hanya tersedia untuk transaksi pembayaran yang telah berhasil.');
+        }
+
         return \App\Http\Controllers\Api\PaymentController::renderInvoice($request, $payment, $user);
     }
 }

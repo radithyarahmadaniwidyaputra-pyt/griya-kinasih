@@ -76,16 +76,44 @@ class UatHighMediumFixesTest extends TestCase
         ]);
     }
 
-    public function test_r14_login_page_replaces_unsupported_error_callback_with_popup_cancel_detector(): void
+    public function test_r14_login_page_uses_oauth2_token_client_popup_closed_and_verifies_access_token(): void
     {
         config(['services.google.client_id' => 'test-client-id.apps.googleusercontent.com']);
 
         $res = $this->get('/login');
         $res->assertStatus(200)
-            ->assertDontSee('error_callback')
-            ->assertSee('click_listener')
-            ->assertSee('beginGoogleAuthAttempt')
+            ->assertDontSee('google.accounts.id.initialize', false)
+            ->assertSee('google.accounts.oauth2.initTokenClient', false)
+            ->assertSee('popup_closed')
+            ->assertSee('popup_failed_to_open')
             ->assertSee('Login dibatalkan');
+
+        // Valid access_token belonging to our GOOGLE_CLIENT_ID succeeds
+        Http::fake([
+            'https://oauth2.googleapis.com/tokeninfo*' => Http::response([
+                'aud' => 'test-client-id.apps.googleusercontent.com',
+                'azp' => 'test-client-id.apps.googleusercontent.com',
+                'expires_in' => '3599',
+                'email' => 'oauth.popup@gmail.com',
+                'email_verified' => 'true',
+                'sub' => 'google-sub-999111',
+            ], 200),
+            'https://openidconnect.googleapis.com/v1/userinfo*' => Http::response([
+                'sub' => 'google-sub-999111',
+                'name' => 'Popup OAuth User',
+                'email' => 'oauth.popup@gmail.com',
+                'email_verified' => true,
+                'picture' => 'https://lh3.googleusercontent.com/a/default-user',
+            ], 200),
+        ]);
+
+        $authOk = $this->postJson('/api/auth/google', [
+            'access_token' => 'ya29.valid-test-access-token',
+        ]);
+        $authOk->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user.email', 'oauth.popup@gmail.com');
+        $this->assertNotEmpty($authOk->json('data.token'));
     }
 
     public function test_r40_r36_fifo_offered_unit_is_locked_against_outsiders_and_queue_jumpers(): void
@@ -586,12 +614,20 @@ class UatHighMediumFixesTest extends TestCase
 
     public function test_audit_edge_cases_r14_r72_gallery_and_r80_whitelist_reasons(): void
     {
-        // R14: 1300ms delay, popup block detector, no Alt+Tab wrap.contains(active) false positive
+        // R14: OAuth2 access_token issued to a foreign client_id (wrong aud) must be rejected 401
         config(['services.google.client_id' => 'test-client-id.apps.googleusercontent.com']);
-        $loginPage = $this->get('/login')->assertStatus(200);
-        $loginPage->assertSee('CANCEL_EVAL_DELAY_MS = 1300')
-            ->assertSee('POPUP_OPEN_TIMEOUT_MS')
-            ->assertDontSee('wrap.contains(active)');
+        Http::fake([
+            'https://oauth2.googleapis.com/tokeninfo*' => Http::response([
+                'aud' => 'attacker-other-app.apps.googleusercontent.com',
+                'azp' => 'attacker-other-app.apps.googleusercontent.com',
+                'expires_in' => '3599',
+                'email' => 'victim@gmail.com',
+                'email_verified' => 'true',
+                'sub' => 'google-sub-victim',
+            ], 200),
+        ]);
+        $this->postJson('/api/auth/google', ['access_token' => 'ya29.foreign-app-token'])
+            ->assertStatus(401);
 
         // R72: forced Indonesian locale & GaleriFotoController attributes via Validator
         $this->assertSame('id', app()->getLocale());

@@ -621,10 +621,15 @@ class PaymentController extends Controller
 
     public function invoice(Request $request, Payment $payment)
     {
-        $payment->load(['bill.rental.user', 'bill.rental.property']);
+        BookingExpiryService::processExpiredBookings();
+        $payment->refresh()->load(['bill.rental.user', 'bill.rental.property']);
 
         if ($request->user()->role !== Role::ADMIN && $payment->bill?->rental?->user_id !== $request->user()->id) {
             return ApiResponse::error('Anda tidak memiliki akses.', null, 403);
+        }
+
+        if ($payment->status !== PaymentStatus::SUCCESS) {
+            return ApiResponse::error('Invoice hanya tersedia untuk transaksi pembayaran yang telah berhasil (lunas).', null, 400);
         }
 
         return self::renderInvoice($request, $payment, $request->user());

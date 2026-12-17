@@ -143,13 +143,17 @@
                 var payHtml = pays.length
                     ? pays.map(function (py) {
                         var pm = GK.paymentStatusMeta(py.status);
+                        var canInvoice = py.status === 'berhasil';
                         var invUrl = '/pembayaran/' + encodeURIComponent(py.id) + '/invoice';
-                        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px dashed #e4e7ec">' +
-                            '<span>' + GK.esc(py.id) + ' (' + GK.esc((py.payment_type || 'Midtrans').toUpperCase()) + ') · <strong style="color:' + pm.color + '">' + GK.esc(pm.label) + '</strong></span>' +
-                            '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
+                        var invActions = canInvoice
+                            ? ('<span style="display:flex;gap:6px;flex-wrap:wrap">' +
                                 '<a href="' + invUrl + '" target="_blank" class="btn-action" style="text-decoration:none">Pratinjau / Cetak Invoice</a>' +
                                 '<a href="' + invUrl + '?format=pdf" class="btn-action" style="text-decoration:none">Unduh PDF</a>' +
-                            '</span>' +
+                              '</span>')
+                            : '';
+                        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px dashed #e4e7ec">' +
+                            '<span>' + GK.esc(py.id) + ' (' + GK.esc((py.payment_type || 'Midtrans').toUpperCase()) + ') · <strong style="color:' + pm.color + '">' + GK.esc(pm.label) + '</strong></span>' +
+                            invActions +
                         '</div>';
                     }).join('')
                     : '<div style="margin-top:4px;color:#667085">Belum ada transaksi pembayaran pada tagihan ini.</div>';

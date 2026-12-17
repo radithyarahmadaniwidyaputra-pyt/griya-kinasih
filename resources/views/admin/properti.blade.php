@@ -186,8 +186,8 @@
             }
             wrap.innerHTML = allFacs.map(function (f) {
                 var checked = selectedIds.indexOf(f.id) !== -1;
-                return '<label style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:12px;cursor:pointer;margin:3px">' +
-                    '<input type="checkbox" value="' + GK.esc(f.id) + '" ' + (checked ? 'checked' : '') + '>' +
+                return '<label style="display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:12px;line-height:16px;cursor:pointer;margin:3px;font-weight:500">' +
+                    '<input type="checkbox" value="' + GK.esc(f.id) + '" style="width:16px;height:16px;min-width:16px;flex:0 0 16px;margin:0;accent-color:#1f653e" ' + (checked ? 'checked' : '') + '>' +
                     '<span>' + GK.esc(f.name) + '</span>' +
                 '</label>';
             }).join('');

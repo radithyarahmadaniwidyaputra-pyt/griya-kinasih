@@ -16,6 +16,13 @@ class StorePropertyReviewRequest extends FormRequest
             ->exists();
     }
 
+    protected function failedAuthorization(): void
+    {
+        throw new \Illuminate\Auth\Access\AuthorizationException(
+            'Anda belum dapat memberikan ulasan karena belum memiliki riwayat sewa yang telah selesai pada properti ini.'
+        );
+    }
+
     public function rules(): array
     {
         return [

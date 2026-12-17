@@ -104,6 +104,7 @@
             listWrap.innerHTML = items.map(function (p) {
                 var pm = GK.paymentStatusMeta(p.status);
                 var propName = (p.bill && p.bill.rental && p.bill.rental.property) ? p.bill.rental.property.name : 'Properti Griya Kinasih';
+                var canInvoice = p.status === 'berhasil';
                 var invoiceUrl = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice';
                 return '<div style="border:1px solid #eceef2;border-radius:12px;background:#fff;padding:18px 20px;box-shadow:0 1px 3px rgba(16,24,40,.05)">' +
                     '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">' +
@@ -118,8 +119,8 @@
                     '</div>' +
                     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #f2f4f7">' +
                         '<a href="/detail-pembayaran/' + encodeURIComponent(p.id) + '" class="btn-outline" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Lihat Detail</a>' +
-                        '<a href="' + invoiceUrl + '" target="_blank" class="btn-primary" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Cetak Bukti (A4)</a>' +
-                        '<a href="' + invoiceUrl + '?format=pdf" class="btn-soft" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Unduh PDF</a>' +
+                        (canInvoice ? ('<a href="' + invoiceUrl + '" target="_blank" class="btn-primary" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Cetak Bukti (A4)</a>' +
+                        '<a href="' + invoiceUrl + '?format=pdf" class="btn-soft" style="height:36px;padding:0 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center">Unduh PDF</a>') : '') +
                     '</div>' +
                 '</div>';
             }).join('');
@@ -176,8 +177,19 @@
             document.getElementById('gk-dpay-method').textContent = (p.payment_type || 'Midtrans').toUpperCase();
             document.getElementById('gk-dpay-amount').textContent = GK.rupiah(p.amount);
 
-            document.getElementById('gk-dpay-print').href = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice';
-            document.getElementById('gk-dpay-pdf').href = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice?format=pdf';
+            var printBtn = document.getElementById('gk-dpay-print');
+            var pdfBtn = document.getElementById('gk-dpay-pdf');
+            if (p.status === 'berhasil') {
+                printBtn.href = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice';
+                pdfBtn.href = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice?format=pdf';
+                printBtn.style.display = 'inline-flex';
+                pdfBtn.style.display = 'inline-flex';
+            } else {
+                printBtn.removeAttribute('href');
+                pdfBtn.removeAttribute('href');
+                printBtn.style.display = 'none';
+                pdfBtn.style.display = 'none';
+            }
 
             var midtransBox = document.getElementById('gk-dpay-midtrans-actions');
             var failedNotice = document.getElementById('gk-dpay-failed-notice');

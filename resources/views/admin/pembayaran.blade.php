@@ -137,8 +137,8 @@
                     '<td>' + GK.esc(GK.rupiah(p.amount)) + '</td>' +
                     '<td><span class="badge-sm" style="background:' + pm.bg + ';color:' + pm.color + '">' + GK.esc(pm.label) + '</span></td>' +
                     '<td>' +
-                        '<button type="button" class="btn-action" data-det-pay="' + GK.esc(p.id) + '">Detail</button> ' +
-                        '<a href="/pembayaran/' + encodeURIComponent(p.id) + '/invoice" target="_blank" class="btn-action" style="text-decoration:none">Cetak Invoice</a>' +
+                        '<button type="button" class="btn-action" data-det-pay="' + GK.esc(p.id) + '">Detail</button>' +
+                        (p.status === 'berhasil' ? (' <a href="/pembayaran/' + encodeURIComponent(p.id) + '/invoice" target="_blank" class="btn-action" style="text-decoration:none">Cetak Invoice</a>') : '') +
                     '</td>' +
                 '</tr>';
             }).join('');
@@ -161,7 +161,16 @@
                     document.getElementById('det-tx-tanggal').value = GK.dateTime(p.settlement_time || p.transaction_time || p.created_at);
                     document.getElementById('det-tx-metode').value = (p.payment_type || 'Midtrans').toUpperCase();
                     document.getElementById('det-tx-jumlah').value = GK.rupiah(p.amount);
-                    document.getElementById('det-tx-invoice-link').href = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice';
+                    var invLinkEl = document.getElementById('det-tx-invoice-link');
+                    if (invLinkEl) {
+                        if (p.status === 'berhasil') {
+                            invLinkEl.href = '/pembayaran/' + encodeURIComponent(p.id) + '/invoice';
+                            invLinkEl.style.display = 'inline-flex';
+                        } else {
+                            invLinkEl.removeAttribute('href');
+                            invLinkEl.style.display = 'none';
+                        }
+                    }
                     openModal('modal-detail-transaksi');
                 });
             });

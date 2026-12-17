@@ -14,7 +14,8 @@ class GoogleAuthRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'token' => ['required', 'string'],
+            'token' => ['required_without:access_token', 'nullable', 'string'],
+            'access_token' => ['required_without:token', 'nullable', 'string'],
         ];
     }
 }

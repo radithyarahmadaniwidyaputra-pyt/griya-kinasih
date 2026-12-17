@@ -195,10 +195,10 @@
         } else {
             ctaCard.innerHTML = '<div style="font-size:14px;line-height:22px;color:#182230;font-weight:600">Properti belum tersedia</div>' +
                 '<p style="margin-top:8px;font-size:12px;line-height:18px;color:#475467">Semua unit sedang terisi. Daftar waiting list untuk mendapat pemberitahuan saat unit tersedia.</p>' +
-                '<button type="button" id="gk-btn-wl" class="card-btn ' + accent + ' btn-full" style="display:flex;align-items:center;justify-content:center;margin-top:12px;cursor:pointer">Masukkan ke Waiting List</button>';
+                '<button type="button" id="gk-btn-wl" class="card-btn ' + accent + ' btn-full" style="display:flex;align-items:center;justify-content:center;margin-top:12px;cursor:pointer">Masuk Waiting List</button>';
             document.getElementById('gk-btn-wl').addEventListener('click', function () {
                 if (!GK.getToken()) { openLoginModal(); return; }
-                GK.joinWaitingList(p.id);
+                GK.joinWaitingList(p.id, p.name);
             });
         }
 

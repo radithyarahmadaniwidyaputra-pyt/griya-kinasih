@@ -45,6 +45,7 @@ Route::prefix('admin')->middleware('web.admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/properti', [AdminController::class, 'properti'])->name('admin.properti');
     Route::get('/sewaan', [AdminController::class, 'sewaan'])->name('admin.sewaan');
+    Route::get('/penyewa', fn () => redirect()->route('admin.sewaan'))->name('admin.penyewa');
     Route::get('/tagihan', [AdminController::class, 'tagihan'])->name('admin.tagihan');
     Route::get('/pembayaran', [AdminController::class, 'pembayaran'])->name('admin.pembayaran');
     Route::get('/waiting-list', [AdminController::class, 'waitingList'])->name('admin.waiting-list');

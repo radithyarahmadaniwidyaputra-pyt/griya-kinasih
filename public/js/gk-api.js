@@ -482,7 +482,7 @@
 
         var btnHtml = isAvailable
             ? '<a href="' + detailUrl + '" class="card-btn ' + accent + '" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Lihat Detail</a>'
-            : '<div class="card-btn-split"><a href="' + detailUrl + '" class="card-btn ' + accent + '" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Lihat Detail</a><button type="button" class="card-btn card-btn-outline" onclick="GK.joinWaitingList(\'' + esc(p.id) + '\')" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Waiting List</button></div>';
+            : '<div class="card-btn-split"><a href="' + detailUrl + '" class="card-btn ' + accent + '" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Lihat Detail</a><button type="button" class="card-btn card-btn-outline" data-wl-id="' + esc(p.id) + '" data-wl-name="' + esc(p.name || '') + '" onclick="GK.joinWaitingList(this.dataset.wlId, this.dataset.wlName)" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Waiting List</button></div>';
 
         var imgStyle = imgUrl ? 'background-image:url(\'' + esc(imgUrl) + '\');background-size:cover;background-position:center;' : '';
 
@@ -498,11 +498,15 @@
         '</div>';
     }
 
-    async function joinWaitingList(propertyId) {
+    async function joinWaitingList(propertyId, propertyName) {
         var token = getToken();
         if (!token) {
             toast('Silakan login terlebih dahulu untuk mendaftar Waiting List.', 'info');
             window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname);
+            return;
+        }
+        var targetLabel = propertyName ? ('properti "' + propertyName + '"') : 'properti ini';
+        if (!window.confirm('Konfirmasi pendaftaran Waiting List:\nApakah Anda yakin ingin masuk ke antrean Waiting List untuk ' + targetLabel + '?')) {
             return;
         }
         var res = await api('/waiting-lists', { method: 'POST', body: { property_id: propertyId } });

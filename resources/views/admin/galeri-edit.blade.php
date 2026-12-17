@@ -21,7 +21,8 @@
                     <img src="{{ asset('storage/' . $photo->image_path) }}" alt="{{ $photo->title }}" id="editPreviewImg">
                 </div>
                 <button type="button" class="btn-admin-outline" style="margin-top:12px" onclick="document.getElementById('editFileInput').click()">Ganti Foto</button>
-                <input type="file" name="photo" id="editFileInput" accept="image/jpeg,image/png" style="display:none" onchange="previewEditPhoto(this)">
+                <p class="upload-hint" style="margin:6px 0 0;font-size:12px;color:#667085">JPG, PNG, atau WEBP &middot; Maksimal 5 MB per foto</p>
+                <input type="file" name="photo" id="editFileInput" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="previewEditPhoto(this)">
 
                 @if($errors->any())
                 <div style="margin-top:12px;padding:10px 16px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;font-size:13px">

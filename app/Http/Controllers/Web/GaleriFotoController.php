@@ -32,7 +32,7 @@ class GaleriFotoController extends Controller
     {
         $request->validate([
             'photos'    => 'required|array|min:1',
-            'photos.*'  => 'image|mimes:jpeg,png,jpg|max:10240',
+            'photos.*'  => 'image|mimes:jpeg,png,jpg,webp|max:5120',
             'titles'    => 'required|array|min:1',
             'titles.*'  => 'required|string|max:255',
             'caption'   => 'nullable|string|max:1000',
@@ -88,7 +88,7 @@ class GaleriFotoController extends Controller
             'caption' => 'nullable|string|max:1000',
             'desc'    => 'nullable|string|max:1000',
             'order'   => 'nullable|integer|min:0',
-            'photo'   => 'nullable|image|mimes:jpeg,png,jpg|max:10240',
+            'photo'   => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         if ($request->hasFile('photo')) {

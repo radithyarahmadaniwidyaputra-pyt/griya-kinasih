@@ -103,6 +103,8 @@
 
             <p class="auth-phone-summary">Nama: <strong id="gk-wa-ok-name">-</strong><br>Nomor WhatsApp: <strong id="gk-wa-ok-phone">-</strong></p>
 
+            <p id="gk-wa-redirect-note" class="auth-hint" style="margin:0 0 12px;text-align:center">Mengalihkan ke Beranda secara otomatis...</p>
+
             <div class="auth-actions">
                 <a id="gk-wa-home-link" href="{{ route('beranda') }}" class="auth-btn-primary">
                     <img src="{{ asset('assets/icons/wa-btn.svg') }}" alt="" aria-hidden="true" width="17" height="17">
@@ -125,7 +127,7 @@
             <div class="auth-actions">
                 <button type="button" id="gk-wa-retry-btn" class="auth-btn-primary">
                     <img src="{{ asset('assets/icons/wa-btn.svg') }}" alt="" aria-hidden="true" width="17" height="17">
-                    <span>Coba Lagi</span>
+                    <span>Buat Ulang Kode</span>
                 </button>
                 <button type="button" id="gk-wa-change-btn" class="auth-btn-outline">Ubah Nomor WhatsApp</button>
             </div>
@@ -140,11 +142,16 @@
 <script>
 (function () {
     var pollTimer = null;
+    var redirectTimer = null;
 
     function stopPolling() {
         if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
+        }
+        if (redirectTimer) {
+            clearTimeout(redirectTimer);
+            redirectTimer = null;
         }
     }
 
@@ -293,12 +300,16 @@
             var displayPhone = (user && user.phone_number) || phoneDisplay || lastPhone || '-';
             if (okNameEl) okNameEl.textContent = displayName;
             okPhoneEl.textContent = displayPhone;
+            var targetUrl = '/';
             if (redirectTo && redirectTo.indexOf('/login') !== 0 && redirectTo.indexOf('/verifikasi-whatsapp') !== 0) {
-                homeLink.href = redirectTo;
-            } else {
-                homeLink.href = '/';
+                targetUrl = redirectTo;
             }
+            homeLink.href = targetUrl;
             showPanel('success');
+            redirectTimer = setTimeout(function () {
+                redirectTimer = null;
+                window.location.href = targetUrl;
+            }, 1400);
         }
 
         function renderFailed(v) {
